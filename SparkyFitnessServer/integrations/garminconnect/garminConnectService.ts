@@ -1,0 +1,742 @@
+import {
+  getMockDataSource,
+  isMockCaptureEnabled,
+} from '../../utils/mockDataContext.js';
+import http from 'http';
+import https from 'https';
+import { log } from '../../config/logging.js';
+import axios from 'axios';
+import type { AxiosResponse } from 'axios';
+import externalProviderRepository from '../../models/externalProviderRepository.js';
+import { encrypt, ENCRYPTION_KEY } from '../../security/encryption.js';
+import {
+  GarminJwtPayload,
+  GarminTokenPayload,
+  GarminLoginResponseDto,
+} from '../../types/garmin.js';
+import {
+  openGarminMfaState,
+  sealGarminMfaState,
+  type GarminMfaState,
+} from './garminMfaState.js';
+import { addDays } from '@workspace/shared';
+
+/** The Garmin service's login reply; a pending sign-in arrives unsealed. */
+interface GarminServiceLoginResponse {
+  status?: string;
+  tokens?: GarminTokenPayload;
+  client_state?: GarminMfaState;
+}
+
+const GARMIN_MICROSERVICE_URL =
+  process.env.GARMIN_MICROSERVICE_URL || 'http://localhost:8000'; // Default for local dev
+
+const httpAgent = new http.Agent({ keepAlive: true, timeout: 60000 });
+const httpsAgent = new https.Agent({ keepAlive: true, timeout: 60000 });
+
+const garminAxios = axios.create({
+  httpAgent,
+  httpsAgent,
+  timeout: 120000,
+});
+
+/**
+ * Execute a POST request to the Garmin microservice with automatic retries on transient connection errors.
+ */
+async function postWithRetry<T = unknown>(
+  url: string,
+  data: unknown,
+  retries = 2
+): Promise<AxiosResponse<T>> {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await garminAxios.post<T>(url, data);
+    } catch (err: unknown) {
+      const isTransient =
+        axios.isAxiosError(err) &&
+        (err.code === 'ECONNRESET' ||
+          err.code === 'ETIMEDOUT' ||
+          err.code === 'ECONNREFUSED' ||
+          err.code === 'ECONNABORTED' ||
+          err.code === 'EAI_AGAIN' ||
+          Boolean(
+            err.message && err.message.toLowerCase().includes('timeout')
+          ) ||
+          (err.response?.status !== undefined && err.response.status >= 500));
+      if (attempt < retries && isTransient) {
+        const delayMs = (attempt + 1) * 1000;
+        log(
+          'warn',
+          `[garminConnectService] Transient error calling ${url} (${err instanceof Error ? err.message : String(err)}). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${retries})...`
+        );
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error(`Failed after ${retries} retries`);
+}
+
+/**
+ * Extract a human-meaningful detail string from any error thrown by an
+ * axios call to the Garmin microservice. Handles three failure shapes:
+ *
+ *   1. The microservice returned an HTTPException with `detail` (most cases).
+ *   2. axios threw a connection-level error before any response (e.g. the
+ *      microservice container isn't running) — surface `error.code`
+ *      (ECONNREFUSED / ETIMEDOUT / ENOTFOUND) so the operator can diagnose.
+ *   3. Any other Error — fall back to `.message`, then `String(error)`,
+ *      then a literal placeholder.
+ *
+ * Previously the four catch blocks in this file deduplicated this logic
+ * inline, and when axios produced an error with empty `.message` (which
+ * happens for some connection failures), the resulting toast read
+ * "Failed to login to Garmin: " with nothing after.
+ */
+function formatGarminMicroserviceError(error: unknown): {
+  detail: string;
+  errorData: unknown;
+} {
+  const isAxiosError = axios.isAxiosError(error);
+  const errorData = isAxiosError ? (error.response?.data ?? null) : null;
+  const responseDetail =
+    errorData && typeof errorData === 'object' && 'detail' in errorData
+      ? String((errorData as { detail: unknown }).detail)
+      : null;
+  const messageDetail =
+    error instanceof Error && error.message ? error.message : null;
+  const codeDetail = isAxiosError && error.code ? error.code : null;
+  const detail =
+    responseDetail ||
+    messageDetail ||
+    codeDetail ||
+    String(error) ||
+    'Unknown error';
+  return { detail, errorData: errorData ?? codeDetail ?? detail };
+}
+
+/**
+ * Rethrows a Garmin service failure with its message, keeping a 4xx status
+ * (a wrong password or code is 401, Garmin's rate limit 429) so the error
+ * handler answers with it instead of a 500.
+ */
+function garminServiceError(message: string, error: unknown): Error {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  return Object.assign(
+    new Error(message, { cause: error }),
+    status !== undefined && status >= 400 && status < 500
+      ? { statusCode: status }
+      : {}
+  );
+}
+
+async function garminLogin(
+  userId: string,
+  email: string,
+  password: string
+): Promise<GarminLoginResponseDto> {
+  let data: GarminServiceLoginResponse;
+  try {
+    const response = await postWithRetry<GarminServiceLoginResponse>(
+      `${GARMIN_MICROSERVICE_URL}/auth/garmin/login`,
+      {
+        user_id: userId,
+        email: email,
+        password: password,
+      }
+    );
+    data = response.data;
+  } catch (error: unknown) {
+    const { detail, errorData } = formatGarminMicroserviceError(error);
+    log('error', `Error during Garmin login for user ${userId}:`, errorData);
+    throw garminServiceError(`Failed to login to Garmin: ${detail}`, error);
+  }
+  if (data.status === 'needs_mfa' && data.client_state) {
+    return {
+      status: 'needs_mfa',
+      client_state: await sealGarminMfaState(userId, data.client_state),
+    };
+  }
+  return { status: data.status, tokens: data.tokens };
+}
+
+async function garminResumeLogin(
+  userId: string,
+  clientState: string,
+  mfaCode: string
+): Promise<GarminLoginResponseDto> {
+  const state = await openGarminMfaState(userId, clientState);
+  try {
+    // No retries: the code may already have reached Garmin, and sending it
+    // again cannot succeed.
+    const response = await postWithRetry<GarminLoginResponseDto>(
+      `${GARMIN_MICROSERVICE_URL}/auth/garmin/resume_login`,
+      {
+        user_id: userId,
+        client_state: state,
+        mfa_code: mfaCode,
+      },
+      0
+    );
+    return response.data; // Should contain tokens
+  } catch (error: unknown) {
+    const { detail, errorData } = formatGarminMicroserviceError(error);
+    log('error', `Error during Garmin MFA for user ${userId}:`, errorData);
+    throw garminServiceError(`Failed to complete Garmin MFA: ${detail}`, error);
+  }
+}
+
+async function prepareGarminTokens(
+  userId: string,
+  tokensObj: GarminTokenPayload
+) {
+  if (!tokensObj.di_token) {
+    throw new Error('Unexpected token structure: missing di_token.');
+  }
+
+  let expiresAt: Date | null = null;
+  let externalUserId: string = `garmin_user_${userId}`;
+
+  try {
+    // JWTs themselves are always base64 encoded, so this split/decode stays
+    const payloadBase64 = tokensObj.di_token.split('.')[1];
+    const payloadJson = JSON.parse(
+      Buffer.from(payloadBase64, 'base64').toString('utf8')
+    ) as GarminJwtPayload;
+
+    if (payloadJson.exp) {
+      expiresAt = new Date(payloadJson.exp * 1000);
+    }
+    if (payloadJson.garmin_guid) {
+      externalUserId = payloadJson.garmin_guid;
+    }
+  } catch {
+    log(
+      'warn',
+      `Failed to decode JWT payload from di_token for user ${userId}`
+    );
+  }
+
+  log('debug', 'handleGarminTokens: Extracted Tokens', {
+    di_client_id: tokensObj.di_client_id,
+    expires_at: expiresAt,
+    external_user_id: externalUserId,
+  });
+
+  // Stringify the pure JSON object for encryption/storage
+  const tokensString = JSON.stringify(tokensObj);
+  const encryptedGarthDump = await encrypt(tokensString, ENCRYPTION_KEY);
+  return {
+    encrypted_garth_dump: encryptedGarthDump.encryptedText,
+    garth_dump_iv: encryptedGarthDump.iv,
+    garth_dump_tag: encryptedGarthDump.tag,
+    token_expires_at: expiresAt,
+    external_user_id: externalUserId,
+  };
+}
+
+async function handleGarminTokens(
+  userId: string,
+  tokensObj: GarminTokenPayload
+) {
+  try {
+    const tokens = await prepareGarminTokens(userId, tokensObj);
+    const provider =
+      await externalProviderRepository.getExternalDataProviderByUserIdAndProviderName(
+        userId,
+        'garmin'
+      );
+
+    const updateData = {
+      provider_name: 'garmin',
+      provider_type: 'garmin',
+      user_id: userId,
+      is_active: true,
+      base_url: 'https://connect.garmin.com',
+      ...tokens,
+    };
+
+    let savedProvider;
+    if (provider && provider.id) {
+      savedProvider =
+        await externalProviderRepository.updateExternalDataProvider(
+          provider.id,
+          userId,
+          updateData
+        );
+      log('info', `Updated Garmin provider entry for user ${userId}.`);
+    } else {
+      savedProvider =
+        await externalProviderRepository.createExternalDataProvider(updateData);
+      log('info', `Created new Garmin provider entry for user ${userId}.`);
+    }
+    return savedProvider;
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    log(
+      'error',
+      `Error handling Garmin tokens for user ${userId}:`,
+      errorMessage
+    );
+    throw new Error(`Failed to handle Garmin tokens: ${errorMessage}`, {
+      cause: error,
+    });
+  }
+}
+
+/**
+ * Saves tokens the Garmin service refreshed while serving a request made with
+ * sentTokens. Skips the save when newer tokens were stored in the meantime, so
+ * a slower overlapping request cannot overwrite them with older ones.
+ */
+async function saveRefreshedGarminTokens(
+  userId: string,
+  sentTokens: string,
+  newTokens: GarminTokenPayload
+) {
+  try {
+    const tokens = await prepareGarminTokens(userId, newTokens);
+    const saved =
+      await externalProviderRepository.replaceGarminTokensIfUnchanged(
+        userId,
+        sentTokens,
+        tokens
+      );
+    if (!saved) {
+      log(
+        'info',
+        `Skipped saving refreshed Garmin tokens for user ${userId}: newer tokens were saved in the meantime.`
+      );
+    }
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    log(
+      'error',
+      `Error saving refreshed Garmin tokens for user ${userId}:`,
+      errorMessage
+    );
+    throw new Error(`Failed to save refreshed Garmin tokens: ${errorMessage}`, {
+      cause: error,
+    });
+  }
+}
+
+/**
+ * Splits a calendar day range [startDate, endDate] into consecutive chunks of maximum chunkSizeDays days.
+ */
+function getGarminDateChunks(
+  startDate: string,
+  endDate: string,
+  chunkSizeDays = 7
+): Array<{ start: string; end: string }> {
+  const chunks: Array<{ start: string; end: string }> = [];
+  let currentStart = startDate;
+  const endLimit = endDate;
+  const daysOffset = Math.max(1, chunkSizeDays) - 1;
+
+  while (currentStart <= endLimit) {
+    const nextEndCandidate = addDays(currentStart, daysOffset);
+    const nextEnd = nextEndCandidate <= endLimit ? nextEndCandidate : endLimit;
+    chunks.push({
+      start: currentStart,
+      end: nextEnd,
+    });
+    currentStart = addDays(nextEnd, 1);
+  }
+  return chunks;
+}
+
+async function getDecryptedGarminTokens(userId: string): Promise<string> {
+  const provider =
+    await externalProviderRepository.getExternalDataProviderByUserIdAndProviderName(
+      userId,
+      'garmin'
+    );
+  if (!provider || !provider.garth_dump) {
+    throw new Error('Garmin tokens not found for this user.');
+  }
+  return provider.garth_dump;
+}
+
+/**
+ * Fetches a single chunk of Health and Wellness data from the Garmin microservice.
+ */
+/**
+ * The microservice takes the mock-data options per request rather than from its
+ * own env, so each call forwards whatever the current sync's context holds.
+ * Both are absent on a normal sync.
+ */
+function mockDataPayload(): {
+  data_source?: string;
+  save_mock_data?: boolean;
+} {
+  const dataSource = getMockDataSource();
+  const saveMockData = isMockCaptureEnabled();
+  return {
+    ...(dataSource ? { data_source: dataSource } : {}),
+    ...(saveMockData ? { save_mock_data: true } : {}),
+  };
+}
+
+async function fetchGarminHealthAndWellnessChunk(
+  userId: string,
+  startDate: string,
+  endDate: string,
+  metricTypes?: string[]
+): Promise<{
+  data: Record<string, Array<Record<string, unknown>>>;
+  new_tokens?: GarminTokenPayload;
+}> {
+  try {
+    const tokens = await getDecryptedGarminTokens(userId);
+    const response = await postWithRetry<{
+      data?: Record<string, Array<Record<string, unknown>>>;
+      new_tokens?: GarminTokenPayload;
+    }>(`${GARMIN_MICROSERVICE_URL}/data/health_and_wellness`, {
+      user_id: userId,
+      tokens,
+      start_date: startDate,
+      end_date: endDate,
+      metric_types: metricTypes || [],
+      ...mockDataPayload(),
+    });
+
+    const result = response.data;
+    if (result.new_tokens) {
+      log(
+        'info',
+        `Detected token refresh during health sync chunk for user ${userId}. Updating...`
+      );
+      await saveRefreshedGarminTokens(userId, tokens, result.new_tokens);
+    }
+    return {
+      data: result.data || {},
+      new_tokens: result.new_tokens,
+    };
+  } catch (error: unknown) {
+    const { detail, errorData } = formatGarminMicroserviceError(error);
+    log(
+      'error',
+      `Error fetching Garmin health and wellness chunk for user ${userId} from ${startDate} to ${endDate}:`,
+      errorData
+    );
+    throw new Error(
+      `Failed to fetch Garmin health and wellness chunk (${startDate} to ${endDate}): ${detail}`,
+      { cause: error }
+    );
+  }
+}
+
+/**
+ * Fetches a single chunk of Activities and Workouts from the Garmin microservice.
+ */
+async function fetchGarminActivitiesAndWorkoutsChunk(
+  userId: string,
+  startDate: string,
+  endDate: string,
+  activityType?: string
+): Promise<{
+  activities: unknown[];
+  workouts: unknown[];
+  new_tokens?: GarminTokenPayload;
+}> {
+  try {
+    const tokens = await getDecryptedGarminTokens(userId);
+    const response = await postWithRetry<{
+      activities?: unknown[];
+      workouts?: unknown[];
+      new_tokens?: GarminTokenPayload;
+    }>(`${GARMIN_MICROSERVICE_URL}/data/activities_and_workouts`, {
+      user_id: userId,
+      tokens,
+      start_date: startDate,
+      end_date: endDate,
+      activity_type: activityType,
+      ...mockDataPayload(),
+    });
+
+    const result = response.data;
+    if (result.new_tokens) {
+      log(
+        'info',
+        `Detected token refresh during activity sync chunk for user ${userId}. Updating...`
+      );
+      await saveRefreshedGarminTokens(userId, tokens, result.new_tokens);
+    }
+    return {
+      activities: Array.isArray(result.activities) ? result.activities : [],
+      workouts: Array.isArray(result.workouts) ? result.workouts : [],
+      new_tokens: result.new_tokens,
+    };
+  } catch (error: unknown) {
+    const { detail, errorData } = formatGarminMicroserviceError(error);
+    log(
+      'error',
+      `Error fetching Garmin activities chunk for user ${userId} from ${startDate} to ${endDate}:`,
+      errorData
+    );
+    throw new Error(
+      `Failed to fetch Garmin activities chunk (${startDate} to ${endDate}): ${detail}`,
+      { cause: error }
+    );
+  }
+}
+
+/**
+ * Fetches a single chunk of Nutrition Diary data from the Garmin microservice.
+ */
+async function fetchGarminNutritionDiaryChunk(
+  userId: string,
+  startDate: string,
+  endDate: string
+): Promise<{
+  nutrition_data: Array<Record<string, unknown>>;
+  new_tokens?: GarminTokenPayload;
+}> {
+  try {
+    const tokens = await getDecryptedGarminTokens(userId);
+    const response = await postWithRetry<{
+      nutrition_data?: Array<Record<string, unknown>>;
+      new_tokens?: GarminTokenPayload;
+    }>(`${GARMIN_MICROSERVICE_URL}/data/nutrition_diary`, {
+      user_id: userId,
+      tokens,
+      start_date: startDate,
+      end_date: endDate,
+      ...mockDataPayload(),
+    });
+
+    const result = response.data;
+    if (result.new_tokens) {
+      log(
+        'info',
+        `Detected token refresh during nutrition sync chunk for user ${userId}. Updating...`
+      );
+      await saveRefreshedGarminTokens(userId, tokens, result.new_tokens);
+    }
+    return {
+      nutrition_data: Array.isArray(result.nutrition_data)
+        ? result.nutrition_data
+        : [],
+      new_tokens: result.new_tokens,
+    };
+  } catch (error: unknown) {
+    const { detail, errorData } = formatGarminMicroserviceError(error);
+    log(
+      'error',
+      `Error fetching Garmin nutrition diary chunk for user ${userId} from ${startDate} to ${endDate}:`,
+      errorData
+    );
+    throw new Error(
+      `Failed to fetch Garmin nutrition diary chunk (${startDate} to ${endDate}): ${detail}`,
+      { cause: error }
+    );
+  }
+}
+
+async function syncGarminHealthAndWellness(
+  userId: string,
+  startDate: string,
+  endDate: string,
+  metricTypes?: string[]
+): Promise<{ data: Record<string, Array<Record<string, unknown>>> }> {
+  const chunks = getGarminDateChunks(startDate, endDate, 7);
+  log(
+    'info',
+    `syncGarminHealthAndWellness: Split range ${startDate} to ${endDate} into ${chunks.length} chunks of max 7 days.`
+  );
+
+  const aggregatedResult: {
+    data: Record<string, Array<Record<string, unknown>>>;
+  } = {
+    data: {},
+  };
+
+  for (const chunk of chunks) {
+    log(
+      'info',
+      `syncGarminHealthAndWellness: Fetching chunk ${chunk.start} to ${chunk.end} for user ${userId}`
+    );
+    const chunkResult = await fetchGarminHealthAndWellnessChunk(
+      userId,
+      chunk.start,
+      chunk.end,
+      metricTypes
+    );
+    if (chunkResult.data) {
+      for (const metric in chunkResult.data) {
+        if (!aggregatedResult.data[metric]) {
+          aggregatedResult.data[metric] = [];
+        }
+        if (Array.isArray(chunkResult.data[metric])) {
+          aggregatedResult.data[metric].push(...chunkResult.data[metric]);
+        }
+      }
+    }
+  }
+  return aggregatedResult;
+}
+
+async function fetchGarminActivitiesAndWorkouts(
+  userId: string,
+  startDate: string,
+  endDate: string,
+  activityType?: string
+) {
+  const chunks = getGarminDateChunks(startDate, endDate, 7);
+  log(
+    'info',
+    `fetchGarminActivitiesAndWorkouts: Split range ${startDate} to ${endDate} into ${chunks.length} chunks of max 7 days.`
+  );
+
+  const aggregatedResult: {
+    user_id: string;
+    start_date: string;
+    end_date: string;
+    activities: unknown[];
+    workouts: unknown[];
+  } = {
+    user_id: userId,
+    start_date: startDate,
+    end_date: endDate,
+    activities: [],
+    workouts: [],
+  };
+
+  for (const chunk of chunks) {
+    log(
+      'info',
+      `fetchGarminActivitiesAndWorkouts: Fetching chunk ${chunk.start} to ${chunk.end} for user ${userId}`
+    );
+    const chunkResult = await fetchGarminActivitiesAndWorkoutsChunk(
+      userId,
+      chunk.start,
+      chunk.end,
+      activityType
+    );
+    if (chunkResult.activities && Array.isArray(chunkResult.activities)) {
+      aggregatedResult.activities.push(...chunkResult.activities);
+    }
+    if (chunkResult.workouts && Array.isArray(chunkResult.workouts)) {
+      aggregatedResult.workouts.push(...chunkResult.workouts);
+    }
+  }
+
+  return aggregatedResult;
+}
+
+async function fetchGarminNutritionDiary(
+  userId: string,
+  startDate: string,
+  endDate: string
+): Promise<{
+  user_id: string;
+  start_date: string;
+  end_date: string;
+  nutrition_data: Array<Record<string, unknown>>;
+}> {
+  const chunks = getGarminDateChunks(startDate, endDate, 7);
+  log(
+    'info',
+    `fetchGarminNutritionDiary: Split range ${startDate} to ${endDate} into ${chunks.length} chunks of max 7 days.`
+  );
+
+  const aggregatedResult: {
+    user_id: string;
+    start_date: string;
+    end_date: string;
+    nutrition_data: Array<Record<string, unknown>>;
+  } = {
+    user_id: userId,
+    start_date: startDate,
+    end_date: endDate,
+    nutrition_data: [],
+  };
+
+  for (const chunk of chunks) {
+    log(
+      'info',
+      `fetchGarminNutritionDiary: Fetching chunk ${chunk.start} to ${chunk.end} for user ${userId}`
+    );
+    const chunkResult = await fetchGarminNutritionDiaryChunk(
+      userId,
+      chunk.start,
+      chunk.end
+    );
+    if (
+      chunkResult.nutrition_data &&
+      Array.isArray(chunkResult.nutrition_data)
+    ) {
+      aggregatedResult.nutrition_data.push(...chunkResult.nutrition_data);
+    }
+  }
+
+  return aggregatedResult;
+}
+
+const GARMIN_HEALTH_CHECK_TIMEOUT_MS = 3000;
+
+let healthCheckInFlight: Promise<boolean> | null = null;
+
+/**
+ * Whether the Garmin microservice answers its root route. Concurrent callers
+ * share one running check; the result is not kept once it finishes.
+ */
+function checkGarminMicroserviceHealth(): Promise<boolean> {
+  if (!healthCheckInFlight) {
+    healthCheckInFlight = requestGarminMicroserviceHealth().finally(() => {
+      healthCheckInFlight = null;
+    });
+  }
+  return healthCheckInFlight;
+}
+
+/**
+ * One request to the microservice's root route. Never throws: any failure,
+ * including a timeout, reads as unreachable.
+ */
+async function requestGarminMicroserviceHealth(): Promise<boolean> {
+  try {
+    await axios.get(`${GARMIN_MICROSERVICE_URL}/`, {
+      timeout: GARMIN_HEALTH_CHECK_TIMEOUT_MS,
+    });
+    return true;
+  } catch (error: unknown) {
+    log(
+      'warn',
+      `Garmin microservice health check failed: ${formatGarminMicroserviceError(error).detail}`
+    );
+    return false;
+  }
+}
+
+export {
+  garminLogin,
+  garminResumeLogin,
+  handleGarminTokens,
+  getGarminDateChunks,
+  fetchGarminHealthAndWellnessChunk,
+  fetchGarminActivitiesAndWorkoutsChunk,
+  fetchGarminNutritionDiaryChunk,
+  syncGarminHealthAndWellness,
+  fetchGarminActivitiesAndWorkouts,
+  fetchGarminNutritionDiary,
+  formatGarminMicroserviceError,
+  checkGarminMicroserviceHealth,
+};
+
+export default {
+  garminLogin,
+  garminResumeLogin,
+  handleGarminTokens,
+  getGarminDateChunks,
+  fetchGarminHealthAndWellnessChunk,
+  fetchGarminActivitiesAndWorkoutsChunk,
+  fetchGarminNutritionDiaryChunk,
+  syncGarminHealthAndWellness,
+  fetchGarminActivitiesAndWorkouts,
+  fetchGarminNutritionDiary,
+  formatGarminMicroserviceError,
+  checkGarminMicroserviceHealth,
+};

@@ -1,0 +1,90 @@
+# syntax=docker/dockerfile:1.4
+
+# Stage 1: Build the React application
+FROM --platform=$BUILDPLATFORM node:26.13.1-alpine AS builder
+ENV NODE_OPTIONS=--max-old-space-size=4096 SCARF_ANALYTICS=false DO_NOT_TRACK=1
+WORKDIR /app
+
+# Install pnpm
+# Install the exact package-manager version recorded by package.json.
+# Optional trusted CA bundle for development behind an HTTPS-inspecting proxy.
+RUN --mount=type=secret,id=build_ca_bundle \
+    if [ -f /run/secrets/build_ca_bundle ]; then \
+      export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle PIP_CERT=/run/secrets/build_ca_bundle \
+        REQUESTS_CA_BUNDLE=/run/secrets/build_ca_bundle SSL_CERT_FILE=/run/secrets/build_ca_bundle; \
+    fi; \
+    npm install -g pnpm@10.33.4
+
+# Copy global lockfile
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
+# Copy all workspace member package.json files for dependency graph resolution
+COPY SparkyFitnessServer/package.json ./SparkyFitnessServer/
+COPY SparkyFitnessFrontend/package.json ./SparkyFitnessFrontend/
+COPY SparkyFitnessMobile/package.json ./SparkyFitnessMobile/
+COPY shared/package.json ./shared/
+
+# Copy patch files referenced by pnpm.patchedDependencies in root package.json
+COPY patches/ ./patches/
+
+# Optional trusted CA bundle for development behind an HTTPS-inspecting proxy.
+RUN --mount=type=secret,id=build_ca_bundle \
+    if [ -f /run/secrets/build_ca_bundle ]; then \
+      export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle PIP_CERT=/run/secrets/build_ca_bundle \
+        REQUESTS_CA_BUNDLE=/run/secrets/build_ca_bundle SSL_CERT_FILE=/run/secrets/build_ca_bundle; \
+    fi; \
+    pnpm install --frozen-lockfile --filter sparkyfitnessfrontend...
+
+# Copy the frontend and shared source code
+COPY SparkyFitnessFrontend/ ./SparkyFitnessFrontend/
+COPY shared/ ./shared/
+
+# Build the application
+# Optional trusted CA bundle for development behind an HTTPS-inspecting proxy.
+RUN --mount=type=secret,id=build_ca_bundle \
+    if [ -f /run/secrets/build_ca_bundle ]; then \
+      export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle PIP_CERT=/run/secrets/build_ca_bundle \
+        REQUESTS_CA_BUNDLE=/run/secrets/build_ca_bundle SSL_CERT_FILE=/run/secrets/build_ca_bundle; \
+    fi; \
+    pnpm --filter sparkyfitnessfrontend run build
+
+# Stage 2: Serve the application with Nginx
+FROM nginx:1.30.8-alpine3.24
+
+# Install bash for console access, gettext for envsubst, and curl for healthcheck
+RUN apk add --no-cache bash gettext curl
+
+# Copy the build output from the builder stage
+COPY --from=builder /app/SparkyFitnessFrontend/dist /usr/share/nginx/html
+# Public assets must be readable even when the source checkout uses umask 077.
+RUN chmod -R a+rX /usr/share/nginx/html
+
+# Copy the nginx configuration template
+COPY --chmod=0644 docker/nginx.conf /etc/nginx/templates/default.conf.template
+
+# Copy and set up the entrypoint script
+COPY --chmod=0755 docker/docker-entrypoint.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh \
+    && mkdir -p /var/run/nginx /var/cache/nginx /etc/nginx/conf.d /var/log/nginx \
+    && chgrp -R 0 /var/run/nginx /var/cache/nginx /etc/nginx/conf.d /var/log/nginx \
+    && chmod -R g+wX /var/run/nginx /var/cache/nginx /etc/nginx/conf.d /var/log/nginx \
+    # Point the pid at the group-writable dir above, whatever path the base
+    # image uses (nginx 1.27.5+ ships /run/nginx.pid, older ones
+    # /var/run/nginx.pid), and fail the build if no pid line was rewritten.
+    && sed -i 's|^\([[:space:]]*pid[[:space:]]\{1,\}\)[^;]*;|\1/var/run/nginx/nginx.pid;|' /etc/nginx/nginx.conf \
+    && grep -q '^[[:space:]]*pid[[:space:]]\{1,\}/var/run/nginx/nginx\.pid;' /etc/nginx/nginx.conf \
+    && sed -i 's|^[[:space:]]*user|#user|g' /etc/nginx/nginx.conf
+
+# Set default values for environment variables
+ENV SPARKY_FITNESS_SERVER_HOST=rj-sparky-fitness-server
+ENV SPARKY_FITNESS_SERVER_PORT=3010
+ENV NGINX_RATE_LIMIT=5r/s
+
+# Expose port 80
+EXPOSE 80
+
+# Healthcheck (checks the dynamically configured port, falling back to 80 for root and 8080 for non-root)
+HEALTHCHECK --interval=5s --timeout=10s --retries=5 CMD curl -f http://127.0.0.1:${NGINX_LISTEN_PORT:-$([ "$(id -u)" -eq 0 ] && echo 80 || echo 8080)}
+
+# Start with our custom entrypoint
+CMD ["/docker-entrypoint.sh"]

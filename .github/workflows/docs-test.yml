@@ -1,0 +1,41 @@
+# https://github.com/actions/deploy-pages#usage
+name: Build docs to test they work
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs-test.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs-deploy.yml"
+      - ".github/workflows/docs-test.yml"
+permissions:
+  contents: read
+
+env:
+  NODE_OPTIONS: "--max-old-space-size=4096"
+  SCARF_ANALYTICS: "false"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "pnpm"
+          cache-dependency-path: "pnpm-lock.yaml"
+      # Pick your own package manager and build script
+      - run: |
+          cd docs
+          pnpm install --frozen-lockfile
+          pnpm run build

@@ -1,0 +1,4 @@
+{
+  "files": [],
+  "exclude": ["vendor/**", "**/node_modules/**", "**/dist/**", "**/build/**"]
+}

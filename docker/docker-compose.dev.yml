@@ -1,0 +1,152 @@
+services:
+  rj-sparky-fitness-db:
+    image: postgres:18.3-alpine
+    container_name: rj-sparky-fitness-db
+    restart: always
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      POSTGRES_DB: ${SPARKY_FITNESS_DB_NAME:?Variable is required and must be set}
+      POSTGRES_USER: ${SPARKY_FITNESS_DB_USER:?Variable is required and must be set}
+      POSTGRES_PASSWORD: ${SPARKY_FITNESS_DB_PASSWORD:-}
+      # Uncomment the line below and comment the line above to use a file-based secret
+      # POSTGRES_PASSWORD_FILE: /run/secrets/sparkyfitness_db_password
+    volumes:
+      - ./docker_volume/postgresql:/var/lib/postgresql:z
+    # Uncomment the below section to mount the file-based secrets
+    #secrets:
+    #  - sparkyfitness_db_password
+    networks:
+      - rj-sparky-fitness-network
+    ports:
+      - "5432:5432"
+
+  rj-sparky-fitness-server:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend.dev
+    command: pnpm start
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # --- Database Connection ---
+      SPARKY_FITNESS_DB_HOST: ${SPARKY_FITNESS_DB_HOST:-rj-sparky-fitness-db}
+      SPARKY_FITNESS_DB_PORT: ${SPARKY_FITNESS_DB_PORT:-5432}
+      SPARKY_FITNESS_DB_NAME: ${SPARKY_FITNESS_DB_NAME:?Variable is required and must be set}
+      SPARKY_FITNESS_DB_USER: ${SPARKY_FITNESS_DB_USER:-sparky}
+      SPARKY_FITNESS_DB_PASSWORD: ${SPARKY_FITNESS_DB_PASSWORD:-}
+      # Uncomment the line below and comment the line above to use a file-based secret
+      # SPARKY_FITNESS_DB_PASSWORD_FILE: /run/secrets/sparkyfitness_db_password
+      SPARKY_FITNESS_APP_DB_USER: ${SPARKY_FITNESS_APP_DB_USER:-sparkyapp}
+      SPARKY_FITNESS_APP_DB_PASSWORD: ${SPARKY_FITNESS_APP_DB_PASSWORD:-}
+      # Uncomment the line below and comment the line above to use a file-based secret
+      # SPARKY_FITNESS_APP_DB_PASSWORD_FILE: /run/secrets/sparkyfitness_app_db_password
+
+      # --- Essential App Security ---
+      SPARKY_FITNESS_FRONTEND_URL: ${SPARKY_FITNESS_FRONTEND_URL:-http://localhost:3004}
+      SPARKY_FITNESS_API_ENCRYPTION_KEY: ${SPARKY_FITNESS_API_ENCRYPTION_KEY:-}
+      # Uncomment the line below and comment the line above to use a file-based secret
+      # SPARKY_FITNESS_API_ENCRYPTION_KEY_FILE: /run/secrets/sparkyfitness_api_key
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      # Uncomment the line below and comment the line above to use a file-based secret
+      # BETTER_AUTH_SECRET_FILE: /run/secrets/sparkyfitness_better_auth_secret
+
+      # --- Server Runtime & Admin ---
+      SPARKY_FITNESS_LOG_LEVEL: ${SPARKY_FITNESS_LOG_LEVEL:-ERROR}
+      SPARKY_FITNESS_SHUTDOWN_TIMEOUT_SECONDS: ${SPARKY_FITNESS_SHUTDOWN_TIMEOUT_SECONDS:-15} # Most seconds to finish running work on stop; keep below SPARKY_FITNESS_STOP_GRACE_PERIOD
+      SPARKY_FITNESS_PUBLIC_API_DOCS: ${SPARKY_FITNESS_PUBLIC_API_DOCS:-false}
+      SPARKY_FITNESS_DISABLE_SIGNUP: ${SPARKY_FITNESS_DISABLE_SIGNUP}
+      SPARKY_FITNESS_ADMIN_EMAIL: ${SPARKY_FITNESS_ADMIN_EMAIL} # User with this email can access the admin panel
+
+      # --- Network & CORS ---
+      ALLOW_PRIVATE_NETWORK_CORS: ${ALLOW_PRIVATE_NETWORK_CORS:-false}
+      ALLOW_PRIVATE_NETWORK_FOOD_PROVIDERS: ${ALLOW_PRIVATE_NETWORK_FOOD_PROVIDERS:-false}
+      SPARKY_FITNESS_EXTRA_TRUSTED_ORIGINS: ${SPARKY_FITNESS_EXTRA_TRUSTED_ORIGINS:-}
+
+      # --- Email Settings (optional) ---
+      SPARKY_FITNESS_EMAIL_HOST: ${SPARKY_FITNESS_EMAIL_HOST}
+      SPARKY_FITNESS_EMAIL_PORT: ${SPARKY_FITNESS_EMAIL_PORT}
+      SPARKY_FITNESS_EMAIL_SECURE: ${SPARKY_FITNESS_EMAIL_SECURE}
+      SPARKY_FITNESS_EMAIL_USER: ${SPARKY_FITNESS_EMAIL_USER}
+      SPARKY_FITNESS_EMAIL_PASS: ${SPARKY_FITNESS_EMAIL_PASS}
+      # Uncomment the line below and comment the line above to use a file-based secret
+      # SPARKY_FITNESS_EMAIL_PASS_FILE: /run/secrets/sparkyfitness_email_pass
+      SPARKY_FITNESS_EMAIL_FROM: ${SPARKY_FITNESS_EMAIL_FROM}
+
+      SPARKY_FITNESS_ENABLE_VERSION_CHECK: ${SPARKY_FITNESS_ENABLE_VERSION_CHECK:-false}
+
+      # --- Integrations ---
+      GARMIN_MICROSERVICE_URL: ${GARMIN_MICROSERVICE_URL:-http://rj-sparky-fitness-garmin:${GARMIN_SERVICE_PORT:-8000}} # Garmin microservice URL
+    volumes:
+      - ../SparkyFitnessServer:/app/SparkyFitnessServer:z
+      - /app/SparkyFitnessServer/node_modules
+      #- ../node_modules:/app/node_modules:z # Uncomment to allow easily adjusting the node modules
+      - ./docker_volume/uploads:/app/SparkyFitnessServer/uploads:z
+      - ./docker_volume/backup:/app/SparkyFitnessServer/backup:z
+    # Uncomment the below section to mount the file-based secrets
+    #secrets:
+    #  - sparkyfitness_db_password
+    #  - sparkyfitness_app_db_password
+    #  - sparkyfitness_api_key
+    #  - sparkyfitness_better_auth_secret
+    #  - sparkyfitness_email_pass
+    networks:
+      - rj-sparky-fitness-network
+    ports:
+      - "3010:3010"
+    restart: always
+    # Keep longer than SPARKY_FITNESS_SHUTDOWN_TIMEOUT_SECONDS, so running work can finish on stop.
+    stop_grace_period: ${SPARKY_FITNESS_STOP_GRACE_PERIOD:-20s}
+    depends_on:
+      - rj-sparky-fitness-db
+
+  rj-sparky-fitness-frontend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend.dev
+    environment:
+      SPARKY_FITNESS_FRONTEND_URL: ${SPARKY_FITNESS_FRONTEND_URL:-http://localhost:3004}
+      SPARKY_FITNESS_SERVER_HOST: rj-sparky-fitness-server
+      SPARKY_FITNESS_SERVER_PORT: 3010
+      VITE_BACKEND_HOST: rj-sparky-fitness-server
+    ports:
+      - "8080:8080" # Map host port 8080 to vite port 8080
+    volumes:
+      - ../SparkyFitnessFrontend:/app/SparkyFitnessFrontend:z # mount directory for auto refresh
+      - /app/SparkyFitnessFrontend/node_modules # prevent node modules override in container
+    networks:
+      - rj-sparky-fitness-network
+    restart: always
+    depends_on:
+      - rj-sparky-fitness-server
+
+  rj-sparky-fitness-garmin:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.garmin_microservice.dev
+    environment:
+      GARMIN_SERVICE_PORT: ${GARMIN_SERVICE_PORT:-8000}
+      GARMIN_SERVICE_IS_CN: ${GARMIN_SERVICE_IS_CN:-false}
+    networks:
+      - rj-sparky-fitness-network
+    restart: unless-stopped
+
+networks:
+  rj-sparky-fitness-network:
+    driver: bridge
+
+# Uncomment the below section to mount the file-based secrets
+# These are the file paths on the host and should not be the same as the paths mentioned above which are in the containers themselves
+#secrets:
+#   sparkyfitness_db_password:
+#     file: ${SPARKY_FITNESS_DB_PASSWORD_FILE:-./sparkyfitness_db_password.key}
+#   sparkyfitness_app_db_password:
+#     file: ${SPARKY_FITNESS_APP_DB_PASSWORD_FILE:-./sparkyfitness_app_db_password.key}
+#   sparkyfitness_api_key:
+#     file: ${SPARKY_FITNESS_API_ENCRYPTION_KEY_FILE:-./sparkyfitness_api_key.key}
+#   sparkyfitness_better_auth_secret:
+#     file: ${BETTER_AUTH_SECRET_FILE:-./sparkyfitness_better_auth_secret.key}
+#   sparkyfitness_email_pass:
+#     file: ${SPARKY_FITNESS_EMAIL_PASS_FILE:-./sparkyfitness_email_pass.key}

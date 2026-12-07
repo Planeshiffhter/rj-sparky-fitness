@@ -1,0 +1,143 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in SparkyFitness
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please fill out as much as you can so we can reproduce and fix it faster.
+
+        **We only accept bug reports for the latest released version.** If you are on an older version, please update first and confirm the bug still happens before opening an issue.
+
+        **The server and the mobile app must be on matching latest versions.** If you use the mobile app, update both before reporting. A version mismatch is a common cause of errors.
+
+  - type: dropdown
+    id: pr_willingness
+    attributes:
+      label: Are you willing to submit a PR?
+      description: Would you like to submit a Pull Request to fix this issue yourself?
+      options:
+        - Yes, I'd like to submit a PR!
+        - No, but I can help test
+        - No
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+      placeholder: Describe what went wrong...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce the issue?
+      placeholder: |
+        1. Go to '...'
+        2. Click on '...'
+        3. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_type
+    attributes:
+      label: How are you running SparkyFitness?
+      options:
+        - Docker Compose
+        - Docker (manual)
+        - Bare metal / manual install
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: server_version
+    attributes:
+      label: Server version
+      description: Must be the latest released version. Shown in the web app's page footer (SparkyFitness v...), which opens the About dialog, or in your Docker image tag.
+      placeholder: e.g. v0.16.5.0
+    validations:
+      required: true
+
+  - type: input
+    id: mobile_version
+    attributes:
+      label: Mobile app version
+      description: Must be the latest released version and match your server. Required if the issue involves the mobile app, Apple Watch or Wear OS. Found in the app under Settings → About.
+      placeholder: e.g. 1.2.3 (leave blank if not using the mobile app)
+
+  - type: dropdown
+    id: versions_updated
+    attributes:
+      label: Are you on the latest release of everything you use?
+      description: Select one. We only accept bug reports for the latest released version, with the server and mobile app matching. Reports that answer "No" are closed after 7 days unless you update, re-test and change this answer to "Yes".
+      options:
+        - Yes, server and mobile app (if I use it) are on the latest release and the bug still happens
+        - No, I'm on an older version
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which area is affected?
+      multiple: true
+      options:
+        - Web frontend
+        - Mobile app (iOS)
+        - Mobile app (Android)
+        - Apple Watch
+        - Wear OS
+        - Server / API
+        - Database / migrations
+        - AI / SparkyAI
+        - Integrations (Garmin, Google Health, Polar, Oura, etc.)
+        - Docker / deployment
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: docker_setup
+    attributes:
+      label: Docker Compose & Environment Configuration
+      description: For setup or deployment-related issues, please paste your `docker-compose.yml` and redacted `.env` configurations (do NOT include sensitive passwords or keys).
+      placeholder: |
+        # docker-compose.yml snippet
+        ...
+        # Redacted .env snippet
+        ...
+      render: yaml
+
+  - type: textarea
+    id: runtime_logs
+    attributes:
+      label: Runtime Logs (Server, Web, or Mobile)
+      description: For runtime errors, please paste console output or stack traces from the affected component (server, browser console, or mobile/Expo logs).
+      placeholder: Paste logs or stack traces here...
+      render: shell
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or Screen Recordings
+      description: Drag and drop or paste any screenshots or screen recordings that visually show the issue.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Additional context, browser/OS info, environment details, etc.

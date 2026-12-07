@@ -1,0 +1,275 @@
+import { fireEvent, screen } from '@testing-library/react';
+import type { GymMachineResponse, ShoeResponse } from '@workspace/shared';
+import { renderWithClient } from '../test-utils';
+import EquipmentManager from '@/pages/Exercises/EquipmentManager';
+import { useShoes } from '@/hooks/Shoes/useShoes';
+
+jest.mock('@/hooks/Shoes/useShoes', () => ({
+  useShoes: jest.fn(),
+  useCreateShoeMutation: () => ({
+    mutateAsync: jest.fn(),
+    isPending: false,
+  }),
+  useUpdateShoeMutation: () => ({
+    mutate: mockUpdate,
+    mutateAsync: jest.fn(),
+    isPending: false,
+  }),
+  useDeleteShoeMutation: () => ({ mutate: jest.fn() }),
+}));
+
+const mockDeleteMachine = jest.fn();
+let mockMachines: GymMachineResponse[] = [];
+
+jest.mock('@/hooks/GymMachines/useGymMachines', () => ({
+  useGymMachines: () => ({
+    data: mockMachines,
+    isLoading: false,
+    isError: false,
+  }),
+  useCreateGymMachineMutation: () => ({
+    mutateAsync: jest.fn(),
+    isPending: false,
+  }),
+  useUpdateGymMachineMutation: () => ({
+    mutateAsync: jest.fn(),
+    isPending: false,
+  }),
+  useDeleteGymMachineMutation: () => ({ mutate: mockDeleteMachine }),
+}));
+
+jest.mock('@/hooks/PlateInventory/usePlateInventory', () => ({
+  usePlateInventory: () => ({ data: null, isLoading: false }),
+  useSavePlateInventoryMutation: () => ({
+    mutateAsync: jest.fn(),
+    isPending: false,
+  }),
+  useResetPlateInventoryMutation: () => ({ mutate: jest.fn() }),
+}));
+
+jest.mock('@/contexts/PreferencesContext', () => ({
+  usePreferences: () => ({
+    weightUnit: 'kg',
+    distanceUnit: 'km',
+    convertDistance: (value: number) => value,
+  }),
+}));
+
+const mockUpdate = jest.fn();
+let mockCanWrite = true;
+let mockActingOnBehalf = false;
+
+jest.mock('@/contexts/ActiveUserContext', () => ({
+  useActiveUser: () => ({
+    hasWritePermission: () => mockCanWrite,
+    isActingOnBehalf: mockActingOnBehalf,
+  }),
+}));
+
+const shoe = (overrides: Partial<ShoeResponse>): ShoeResponse => ({
+  id: 'shoe-1',
+  user_id: 'user-1',
+  name: 'Pegasus 41',
+  brand: 'Nike',
+  model: null,
+  nickname: null,
+  purchase_date: null,
+  purchase_price: null,
+  starting_distance_km: 0,
+  retirement_distance_km: 800,
+  status: 'active',
+  is_default: false,
+  retired_at: null,
+  created_at: '2026-10-01T00:00:00.000Z',
+  updated_at: '2026-10-01T00:00:00.000Z',
+  logged_distance_km: 120,
+  total_distance_km: 120,
+  run_count: 12,
+  last_used_date: '2026-10-10',
+  is_worn_out: false,
+  ...overrides,
+});
+
+describe('Shoes page', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCanWrite = true;
+    mockActingOnBehalf = false;
+    mockMachines = [];
+  });
+
+  it('lists the standard bars and plates until the person saves their own', () => {
+    (useShoes as jest.Mock).mockReturnValue({ data: [], isLoading: false });
+    renderWithClient(<EquipmentManager />);
+    expect(screen.getByText('Plates & bars')).toBeTruthy();
+    expect(screen.getByText(/Using the standard set/)).toBeTruthy();
+    expect(screen.getByText(/Barbell 20 kg/)).toBeTruthy();
+    expect(screen.getByText(/25 kg × 2/)).toBeTruthy();
+  });
+
+  it('hides the plate editor from a read-only delegate', () => {
+    mockCanWrite = false;
+    (useShoes as jest.Mock).mockReturnValue({ data: [], isLoading: false });
+    renderWithClient(<EquipmentManager />);
+    expect(screen.getByText('Plates & bars')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
+  it('leaves out the plate section when acting on behalf of someone', () => {
+    mockActingOnBehalf = true;
+    (useShoes as jest.Mock).mockReturnValue({ data: [], isLoading: false });
+    renderWithClient(<EquipmentManager />);
+    expect(screen.queryByText('Plates & bars')).toBeNull();
+  });
+
+  it('shows the empty state when there are no shoes', () => {
+    (useShoes as jest.Mock).mockReturnValue({ data: [], isLoading: false });
+    renderWithClient(<EquipmentManager />);
+    expect(screen.getByText(/No shoes yet/i)).toBeTruthy();
+  });
+
+  it('shows mileage, a worn-out badge, and retires a pair', () => {
+    (useShoes as jest.Mock).mockReturnValue({
+      data: [
+        shoe({ total_distance_km: 812, is_worn_out: true }),
+        shoe({ id: 'shoe-2', name: 'Old pair', status: 'retired' }),
+      ],
+      isLoading: false,
+    });
+    renderWithClient(<EquipmentManager />);
+
+    expect(screen.getByText('812.0 km')).toBeTruthy();
+    expect(screen.getByText('Worn out')).toBeTruthy();
+    expect(screen.getByText('Old pair')).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Retire' })[0]!);
+    expect(mockUpdate).toHaveBeenCalledWith({
+      id: 'shoe-1',
+      data: { status: 'retired' },
+    });
+  });
+
+  it('prompts to retire a worn-out pair, but not one under its limit', () => {
+    (useShoes as jest.Mock).mockReturnValue({
+      data: [
+        shoe({ total_distance_km: 812, is_worn_out: true }),
+        shoe({ id: 'shoe-3', name: 'Fresh pair' }),
+        shoe({
+          id: 'shoe-4',
+          name: 'Retired worn',
+          status: 'retired',
+          is_worn_out: true,
+        }),
+      ],
+      isLoading: false,
+    });
+    renderWithClient(<EquipmentManager />);
+
+    expect(screen.getAllByText(/has reached its limit/i)).toHaveLength(1);
+  });
+
+  it('shows a read-only delegate the mileage but no write controls', () => {
+    mockCanWrite = false;
+    (useShoes as jest.Mock).mockReturnValue({
+      data: [shoe({ total_distance_km: 812, is_worn_out: true })],
+      isLoading: false,
+    });
+    renderWithClient(<EquipmentManager />);
+
+    expect(screen.getByText('812.0 km')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add shoe' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retire' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByText(/has reached its limit/i)).toBeNull();
+  });
+
+  describe('machines (#3990)', () => {
+    const machine = (
+      overrides: Partial<GymMachineResponse>
+    ): GymMachineResponse => ({
+      id: 'machine-1',
+      user_id: 'user-1',
+      name: 'Chest press',
+      label: 'R04',
+      brand: 'gym80',
+      notes: 'Seat 4, low grip',
+      preset_count: 2,
+      created_at: '2026-12-01T00:00:00.000Z',
+      updated_at: '2026-12-01T00:00:00.000Z',
+      ...overrides,
+    });
+
+    // DataTable renders a desktop table and mobile cards at once (CSS picks
+    // one), so each value appears more than once in jsdom.
+    const openRowMenu = () => {
+      const trigger = screen.getAllByRole('button', { name: /open menu/i })[0]!;
+      fireEvent.pointerDown(trigger, {
+        button: 0,
+        ctrlKey: false,
+        pointerId: 1,
+      });
+      fireEvent.click(trigger);
+    };
+
+    beforeEach(() => {
+      (useShoes as jest.Mock).mockReturnValue({ data: [], isLoading: false });
+    });
+
+    it('shows the empty state and an add button in the card header', () => {
+      renderWithClient(<EquipmentManager />);
+      expect(screen.getByText('Machines')).toBeTruthy();
+      expect(screen.getByText(/No machines yet/)).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Add machine' })).toBeTruthy();
+    });
+
+    it('opens the machine form from the card header', () => {
+      renderWithClient(<EquipmentManager />);
+      fireEvent.click(screen.getByRole('button', { name: 'Add machine' }));
+      expect(screen.getByText(/Save a machine from your gym/)).toBeTruthy();
+    });
+
+    it('lists machines in a searchable table', () => {
+      mockMachines = [
+        machine({}),
+        machine({ id: 'machine-2', name: 'Leg press', label: 'B02' }),
+      ];
+      renderWithClient(<EquipmentManager />);
+      expect(screen.getAllByText('Chest press').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Seat 4, low grip').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Leg press').length).toBeGreaterThan(0);
+
+      fireEvent.change(screen.getByPlaceholderText('Search machines...'), {
+        target: { value: 'b02' },
+      });
+      expect(screen.queryAllByText('Chest press')).toHaveLength(0);
+      expect(screen.getAllByText('Leg press').length).toBeGreaterThan(0);
+    });
+
+    it('still shows machines when acting on behalf of someone', () => {
+      mockActingOnBehalf = true;
+      mockMachines = [machine({ label: null })];
+      renderWithClient(<EquipmentManager />);
+      expect(screen.getAllByText('Chest press').length).toBeGreaterThan(0);
+    });
+
+    it('asks before deleting a machine', async () => {
+      mockMachines = [machine({})];
+      renderWithClient(<EquipmentManager />);
+      openRowMenu();
+      fireEvent.click((await screen.findAllByText('Delete'))[0]!);
+      expect(mockDeleteMachine).not.toHaveBeenCalled();
+      expect(screen.getByText('Delete this machine?')).toBeTruthy();
+    });
+
+    it('gives a read-only delegate no machine controls', () => {
+      mockCanWrite = false;
+      mockMachines = [machine({})];
+      renderWithClient(<EquipmentManager />);
+      expect(screen.getAllByText('Chest press').length).toBeGreaterThan(0);
+      expect(screen.queryByRole('button', { name: 'Add machine' })).toBeNull();
+      expect(
+        screen.queryAllByRole('button', { name: /open menu/i })
+      ).toHaveLength(0);
+    });
+  });
+});

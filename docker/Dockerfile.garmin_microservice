@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1.4
+FROM python:3.13.7-slim-trixie
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl openssl \
+    && rm -rf /var/lib/apt/lists/* \
+    && update-ca-certificates
+
+ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+WORKDIR /app
+COPY vendor/python-garminconnect/ vendor/python-garminconnect/
+COPY SparkyFitnessGarmin/requirements.txt SparkyFitnessGarmin/requirements.txt
+# Registry packages are fetched normally; garminconnect is installed from this checkout.
+# Optional trusted CA bundle for development behind an HTTPS-inspecting proxy.
+RUN --mount=type=secret,id=build_ca_bundle \
+    if [ -f /run/secrets/build_ca_bundle ]; then \
+      export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle PIP_CERT=/run/secrets/build_ca_bundle \
+        REQUESTS_CA_BUNDLE=/run/secrets/build_ca_bundle SSL_CERT_FILE=/run/secrets/build_ca_bundle; \
+    fi; \
+    pip install --no-cache-dir -r SparkyFitnessGarmin/requirements.txt
+COPY --chown=daemon:daemon SparkyFitnessGarmin/ SparkyFitnessGarmin/
+WORKDIR /app/SparkyFitnessGarmin
+RUN mkdir -p mock_data && chown daemon:daemon mock_data
+EXPOSE 8000
+USER daemon
+CMD ["python", "main.py"]

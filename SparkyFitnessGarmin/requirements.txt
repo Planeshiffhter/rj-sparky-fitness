@@ -1,0 +1,6 @@
+fastapi==0.165.0
+uvicorn==0.54.0
+./vendor/python-garminconnect
+curl-cffi==0.17.0
+ua-generator==2.1.9
+python-dotenv==1.2.4

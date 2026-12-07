@@ -1,0 +1,253 @@
+import { vi, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createMockDbClient,
+  type MockDbClient,
+} from './helpers/mockDbClient.js';
+import medicationEntryRepository from '../models/medicationEntryRepository.js';
+import { v4 as uuidv4 } from 'uuid';
+import { getClient } from '../db/poolManager.js';
+import { MedicationEntryReferenceError } from '../utils/medicationEntryErrors.js';
+
+vi.mock('../db/poolManager', () => ({
+  getClient: vi.fn(),
+}));
+
+describe('medicationEntryRepository.createEntry — nutrient snapshot', () => {
+  let mockClient: MockDbClient;
+  const userId = uuidv4();
+  const medicationId = uuidv4();
+  const entryId = uuidv4();
+
+  beforeEach(() => {
+    mockClient = createMockDbClient();
+    mockClient.query.mockReset();
+    vi.mocked(getClient).mockResolvedValue(mockClient);
+    mockClient.query.mockClear();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('snapshots the medication nutrients for a supplement entry', async () => {
+    const nutrients = { calcium: 500, custom_nutrients: { boron: 3 } };
+    mockClient.query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            name: 'Cal-Mag',
+            display_name: 'Cal-Mag',
+            dose_amount: 1,
+            dose_unit: 'tablet',
+            is_supplement: true,
+            nutrients,
+          },
+        ],
+      }) // medication lookup
+      .mockResolvedValueOnce({
+        rows: [{ id: entryId, nutrients_snapshot: nutrients }],
+      }); // INSERT
+
+    const result = await medicationEntryRepository.createEntry(userId, {
+      medication_id: medicationId,
+      status: 'taken',
+    });
+
+    // The med lookup must fetch is_supplement + nutrients.
+    expect(mockClient.query).toHaveBeenCalledWith(
+      expect.stringContaining('m.is_supplement, m.nutrients'),
+      [medicationId, userId, null]
+    );
+    // The INSERT must persist the snapshot as a JSON string in the last param.
+    const insertCall = mockClient.query.mock.calls.find((c: unknown[]) =>
+      String(c[0]).includes('INSERT INTO medication_entries')
+    );
+    expect(insertCall).toBeDefined();
+    expect(insertCall![0]).toContain('nutrients_snapshot');
+    const insertParams = insertCall![1] as unknown[];
+    expect(insertParams[insertParams.length - 1]).toBe(
+      JSON.stringify(nutrients)
+    );
+    expect(result.id).toBe(entryId);
+  });
+
+  it('leaves nutrients_snapshot NULL for a non-supplement entry', async () => {
+    mockClient.query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            name: 'Ozempic',
+            display_name: 'Ozempic',
+            dose_amount: 0.5,
+            dose_unit: 'mg',
+            is_supplement: false,
+            nutrients: {},
+          },
+        ],
+      }) // medication lookup
+      .mockResolvedValueOnce({ rows: [{ id: entryId }] }); // INSERT
+
+    await medicationEntryRepository.createEntry(userId, {
+      medication_id: medicationId,
+      status: 'taken',
+    });
+
+    const insertCall = mockClient.query.mock.calls.find((c: unknown[]) =>
+      String(c[0]).includes('INSERT INTO medication_entries')
+    );
+    const insertParams = insertCall![1] as unknown[];
+    expect(insertParams[insertParams.length - 1]).toBeNull();
+  });
+
+  it('forces a supplement dose_amount_snapshot from the medication, ignoring a client-supplied value', async () => {
+    const nutrients = { calcium: 500 };
+    mockClient.query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            name: 'Cal-Mag',
+            display_name: 'Cal-Mag',
+            dose_amount: 2, // authoritative COALESCE(ms.dose_amount, m.dose_amount)
+            dose_unit: 'dose',
+            is_supplement: true,
+            nutrients,
+          },
+        ],
+      }) // medication lookup
+      .mockResolvedValueOnce({
+        rows: [{ id: entryId, nutrients_snapshot: nutrients }],
+      }); // INSERT
+
+    await medicationEntryRepository.createEntry(userId, {
+      medication_id: medicationId,
+      status: 'taken',
+      dose_amount_snapshot: 99, // hostile/stale client value — must be ignored for supplements
+    });
+
+    const insertCall = mockClient.query.mock.calls.find((c: unknown[]) =>
+      String(c[0]).includes('INSERT INTO medication_entries')
+    );
+    const insertParams = insertCall![1] as unknown[];
+    // dose_amount_snapshot is the 9th INSERT column (index 8).
+    expect(insertParams[8]).toBe(2);
+  });
+});
+
+describe('medicationEntryRepository — references must belong to the caller', () => {
+  let mockClient: MockDbClient;
+  const userId = uuidv4();
+  const medicationId = uuidv4();
+  const scheduleId = uuidv4();
+  const entryId = uuidv4();
+
+  beforeEach(() => {
+    mockClient = createMockDbClient();
+    mockClient.query.mockReset();
+    vi.mocked(getClient).mockResolvedValue(mockClient);
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const insertCalled = () =>
+    mockClient.query.mock.calls.some((c: unknown[]) =>
+      String(c[0]).includes('INSERT INTO medication_entries')
+    );
+
+  it("refuses an entry for a medication that is not the caller's, writing nothing", async () => {
+    mockClient.query.mockResolvedValueOnce({ rows: [] }); // medication lookup finds no row
+
+    await expect(
+      medicationEntryRepository.createEntry(userId, {
+        medication_id: medicationId,
+        status: 'taken',
+      })
+    ).rejects.toMatchObject({
+      name: 'MedicationEntryReferenceError',
+      reason: 'medication_not_found',
+    });
+    expect(insertCalled()).toBe(false);
+    expect(mockClient.release).toHaveBeenCalled();
+  });
+
+  it("refuses a schedule that is not one of the medication's", async () => {
+    mockClient.query.mockResolvedValueOnce({
+      rows: [
+        {
+          name: 'Ozempic',
+          display_name: 'Ozempic',
+          dose_amount: 0.5,
+          dose_unit: 'mg',
+          is_supplement: false,
+          nutrients: {},
+          schedule_found: null,
+        },
+      ],
+    });
+
+    await expect(
+      medicationEntryRepository.createEntry(userId, {
+        medication_id: medicationId,
+        schedule_id: scheduleId,
+        status: 'taken',
+      })
+    ).rejects.toBeInstanceOf(MedicationEntryReferenceError);
+    expect(insertCalled()).toBe(false);
+  });
+
+  it('still logs an entry for the right medication and schedule', async () => {
+    mockClient.query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            name: 'Ozempic',
+            display_name: 'Ozempic',
+            dose_amount: 0.5,
+            dose_unit: 'mg',
+            is_supplement: false,
+            nutrients: {},
+            schedule_found: scheduleId,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ id: entryId }] });
+
+    const result = await medicationEntryRepository.createEntry(userId, {
+      medication_id: medicationId,
+      schedule_id: scheduleId,
+      status: 'taken',
+    });
+    expect(result.id).toBe(entryId);
+    expect(insertCalled()).toBe(true);
+  });
+
+  it('refuses to move an entry onto a schedule of another medication', async () => {
+    mockClient.query
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // schedule not this entry's
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] }); // entry exists
+
+    await expect(
+      medicationEntryRepository.updateEntry(userId, entryId, {
+        schedule_id: scheduleId,
+      })
+    ).rejects.toMatchObject({ reason: 'schedule_mismatch' });
+    expect(
+      mockClient.query.mock.calls.some((c: unknown[]) =>
+        String(c[0]).includes('UPDATE medication_entries')
+      )
+    ).toBe(false);
+  });
+
+  it('answers not-found for an unknown entry even with a schedule', async () => {
+    mockClient.query
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] });
+
+    await expect(
+      medicationEntryRepository.updateEntry(userId, entryId, {
+        schedule_id: scheduleId,
+      })
+    ).resolves.toBeNull();
+  });
+});

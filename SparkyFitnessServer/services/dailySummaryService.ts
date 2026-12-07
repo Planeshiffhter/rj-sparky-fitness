@@ -1,0 +1,263 @@
+import goalService from './goalService.js';
+import foodEntryService from './foodEntryService.js';
+import { getExerciseEntriesByDateV2 } from './exerciseEntryHistoryService.js';
+import measurementRepository from '../models/measurementRepository.js';
+import hydrationTotalsService from './hydrationTotalsService.js';
+import foodRepository from '../models/foodMisc.js';
+import userRepository from '../models/userRepository.js';
+import preferenceRepository from '../models/preferenceRepository.js';
+import calorieRuleHistoryRepository from '../models/calorieRuleHistoryRepository.js';
+import { preferencesOnDay } from './calorieRuleHistoryService.js';
+import * as genericHealthRepository from '../models/genericHealthRepository.js';
+import { log } from '../config/logging.js';
+import {
+  computeCalorieBalance,
+  extractExerciseStats,
+  resolveBmrInputs,
+  resolveDeviceProjectionSnapshot,
+  sumFoodEntryCalories,
+} from './calorieBalanceService.js';
+import type {
+  CalorieCyclingDay,
+  ExerciseSessionResponse,
+} from '@workspace/shared';
+import {
+  resolveSupplementTotals,
+  withCalorieRuleDefaults,
+} from '@workspace/shared';
+
+interface DailySummaryOptions {
+  actorUserId: string;
+  targetUserId: string;
+  date: string;
+  includeCheckin: boolean;
+}
+
+export async function getDailySummary({
+  actorUserId,
+  targetUserId,
+  date,
+  includeCheckin,
+}: DailySummaryOptions) {
+  // Each function acquires its own pool client, allowing true parallel execution.
+  const [
+    goals,
+    adjustedGoals,
+    foodEntries,
+    exerciseSessions,
+    waterResult,
+    userProfile,
+    userPreferences,
+    calorieRuleHistory,
+    measurements,
+    supplementTotals,
+    deviceTotalRows,
+  ] = await Promise.all([
+    goalService.getUserGoals(targetUserId, date, undefined, false),
+    goalService.getUserGoals(targetUserId, date, undefined, true, {
+      actorUserId,
+      includeCheckin,
+    }),
+    foodEntryService.getFoodEntriesByDate(actorUserId, targetUserId, date),
+    getExerciseEntriesByDateV2(targetUserId, date),
+    includeCheckin
+      ? hydrationTotalsService
+          .resolveWaterTotalsForDate(targetUserId, actorUserId, date)
+          .catch((error: unknown) => {
+            log(
+              'warn',
+              `Water intake fetch failed for user ${targetUserId} on ${date}, defaulting to 0:`,
+              error
+            );
+            return null;
+          })
+      : null,
+    userRepository.getUserProfile(targetUserId),
+    preferenceRepository.getUserPreferences(targetUserId),
+    calorieRuleHistoryRepository.getCalorieRuleHistory(
+      targetUserId,
+      date,
+      date
+    ),
+    includeCheckin
+      ? measurementRepository
+          .getLatestCheckInMeasurementsOnOrBeforeDate(targetUserId, date)
+          .catch((error: unknown) => {
+            log(
+              'warn',
+              `Measurements fetch failed for user ${targetUserId} on ${date}:`,
+              error
+            );
+            return null;
+          })
+      : null,
+    // Supplement nutrition is diary data and this whole route is gated on `diary`
+    // (dailySummaryRoutes:9), so this adds no reach the caller did not already have
+    // through foodEntries. Failure degrades to zeros rather than failing the summary:
+    // a missing supplement arm understates the day, a 500 shows the user nothing.
+    foodRepository
+      .getDailySupplementTotals(targetUserId, date)
+      .catch((error: unknown) => {
+        log(
+          'warn',
+          `Supplement totals fetch failed for user ${targetUserId} on ${date}, defaulting to zeros:`,
+          error
+        );
+        // Must stay the same width as the query's own result. A hardcoded five-key
+        // literal here would reintroduce #2145 on the degraded path alone, which is
+        // the hardest version to notice.
+        //
+        // Built fresh rather than handing back `EMPTY_SUPPLEMENT_TOTALS` itself: this
+        // value goes into the response object, so returning the shared constant would
+        // put one process-wide object on every degraded response, and anything that
+        // later folded into it would corrupt the constant for every caller after.
+        // A shallow spread would not be enough either, since `custom_nutrients` would
+        // still alias.
+        return resolveSupplementTotals(null);
+      }),
+    includeCheckin
+      ? genericHealthRepository
+          .getDeviceTotalCaloriesByDateRange(
+            targetUserId,
+            actorUserId,
+            date,
+            date
+          )
+          .catch((error: unknown) => {
+            log(
+              'warn',
+              `Device total-calorie fetch failed for user ${targetUserId} on ${date}:`,
+              error
+            );
+            return [];
+          })
+      : [],
+  ]);
+
+  // Split once and reuse: the step-calorie query needs `activitySteps` to work out which
+  // steps a logged workout already charged for, and the balance needs all three sums.
+  // Deriving them twice from the same session tree is how the two drift apart.
+  const exerciseStats = extractExerciseStats(
+    exerciseSessions as ExerciseSessionResponse[]
+  );
+
+  const stepCalories = includeCheckin
+    ? await measurementRepository.getStepCaloriesForDate(
+        targetUserId,
+        date,
+        exerciseStats.activitySteps
+      )
+    : 0;
+
+  const dayDeviceTotal = deviceTotalRows[0];
+  const timezone = userPreferences?.timezone || 'UTC';
+  const deviceProjectionSnapshot = resolveDeviceProjectionSnapshot({
+    date,
+    timezone,
+    deviceTotal: dayDeviceTotal
+      ? {
+          totalCalories: dayDeviceTotal.total_calories,
+          capturedAt: dayDeviceTotal.captured_at,
+        }
+      : null,
+  });
+
+  const dayPreferences =
+    userPreferences &&
+    preferencesOnDay(userPreferences, calorieRuleHistory, date);
+  const calorieBalance = computeCalorieBalance({
+    date,
+    eatenCalories:
+      sumFoodEntryCalories(foodEntries) + supplementTotals.calories,
+    exercise: exerciseStats,
+    backgroundStepCalories: stepCalories,
+    adjustedGoalCalories:
+      Number((adjustedGoals as Record<string, unknown> | null)?.calories) ||
+      2000,
+    userProfile,
+    userPreferences: dayPreferences,
+    measurements,
+    ...deviceProjectionSnapshot,
+  });
+  const bmrInputs = resolveBmrInputs(userProfile, measurements, date);
+  const measured = (value: unknown) => {
+    const number = parseFloat(String(value ?? ''));
+    return number > 0 ? number : null;
+  };
+
+  const rawGoalData = goals as Record<string, unknown> | null;
+  const adjustedGoalData = adjustedGoals as Record<string, unknown> | null;
+  const rawCalories = Number(rawGoalData?.calories) || 2000;
+  const adjCalories = Number(adjustedGoalData?.calories) || rawCalories;
+
+  const rawWaterGoal = Number(rawGoalData?.water_goal_ml ?? 0);
+  const adjustedWaterGoal = Number(
+    adjustedGoalData?.water_goal_ml ?? rawWaterGoal
+  );
+  const waterGoalChanged = adjustedWaterGoal !== rawWaterGoal;
+  const macrosChanged = (['protein', 'carbs', 'fat'] as const).some(
+    (nutrient) =>
+      Number(adjustedGoalData?.[nutrient] ?? 0) !==
+      Number(rawGoalData?.[nutrient] ?? 0)
+  );
+
+  const computedAdjustedGoals: {
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    water_goal_ml?: number;
+  } | null =
+    adjCalories !== rawCalories || waterGoalChanged || macrosChanged
+      ? {
+          calories: Math.round(adjCalories),
+          protein: Math.round(Number(adjustedGoalData?.protein) || 0),
+          carbs: Math.round(Number(adjustedGoalData?.carbs) || 0),
+          fat: Math.round(Number(adjustedGoalData?.fat) || 0),
+          ...(waterGoalChanged
+            ? { water_goal_ml: Math.round(adjustedWaterGoal) }
+            : {}),
+        }
+      : null;
+
+  return {
+    goals,
+    foodEntries,
+    exerciseSessions,
+    waterIntake: parseFloat(String(waterResult?.water_ml)) || 0,
+    // Present only when includeCheckin fetched water at all, so a caller that
+    // opted out of checkin data doesn't get a misleading all-zero breakdown.
+    waterIntakeBreakdown: waterResult
+      ? {
+          water_ml: parseFloat(String(waterResult.water_ml)) || 0,
+          manual_ml: parseFloat(String(waterResult.manual_ml)) || 0,
+          ledger_ml: parseFloat(String(waterResult.ledger_ml)) || 0,
+          food_ml: parseFloat(String(waterResult.food_ml)) || 0,
+        }
+      : null,
+    stepCalories,
+    calorieBalance,
+    calorieInputs: {
+      rules: withCalorieRuleDefaults(dayPreferences),
+      age: bmrInputs.age,
+      gender: bmrInputs.gender,
+      weightKg: bmrInputs.weightKg,
+      heightCm: bmrInputs.heightCm,
+      bodyFatPercentage: bmrInputs.bodyFatPercentage ?? null,
+      waistCm: measured(measurements?.waist),
+      neckCm: measured(measurements?.neck),
+      hipsCm: measured(measurements?.hips),
+    },
+    adjustedGoals: computedAdjustedGoals,
+    // Calorie cycling on this day (#2327), when the user has it switched on.
+    ...(adjustedGoalData?.calorie_cycling
+      ? {
+          calorieCycling: adjustedGoalData.calorie_cycling as CalorieCyclingDay,
+        }
+      : {}),
+    // Exposed separately as well as folded into `calorieBalance.eaten`, so the Diary can
+    // show what supplements contributed instead of leaving a gap between the headline
+    // total and the food rows underneath it.
+    supplementTotals,
+  };
+}

@@ -1,0 +1,738 @@
+import { vi, beforeEach, describe, expect, it } from 'vitest';
+// @ts-expect-error TS(7016): Could not find a declaration file for module 'supertest'
+import request from 'supertest';
+import express from 'express';
+import { instantToDay } from '@workspace/shared';
+import fastingRoutes from '../routes/fastingRoutes.js';
+import fastingRepository from '../models/fastingRepository.js';
+import fastingPreferencesRepository from '../models/fastingPreferencesRepository.js';
+import fastingAutoCalculationService from '../services/fastingAutoCalculationService.js';
+import moodRepository from '../models/moodRepository.js';
+import { loadUserTimezone } from '../utils/timezoneLoader.js';
+
+// Mock repositories and middleware
+vi.mock('../models/fastingRepository.js');
+vi.mock('../models/fastingPreferencesRepository.js');
+vi.mock('../services/fastingAutoCalculationService.js');
+vi.mock('../models/moodRepository.js');
+vi.mock('../utils/timezoneLoader.js', () => ({
+  loadUserTimezone: vi.fn().mockResolvedValue('UTC'),
+}));
+
+vi.mock('../middleware/authMiddleware.js', () => ({
+  authenticate: vi.fn((req, res, next) => {
+    req.userId = 'testUserId';
+    next();
+  }),
+}));
+
+vi.mock('../middleware/checkPermissionMiddleware.js', () => ({
+  default: vi.fn(() => (req: any, res: any, next: any) => next()),
+}));
+
+const app = express();
+app.use(express.json());
+app.use('/fasting', fastingRoutes);
+
+describe('Fasting Routes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('PUT /fasting/:id', () => {
+    it('should update fast details and recalculate duration_minutes', async () => {
+      const mockFast = {
+        id: 'fast-id',
+        user_id: 'testUserId',
+        start_time: '2026-07-18T10:00:00.000Z',
+        end_time: '2026-07-18T16:00:00.000Z',
+        duration_minutes: 360,
+        fasting_type: '16:8 Leangains',
+        status: 'COMPLETED',
+      };
+
+      const mockUpdatedFast = {
+        ...mockFast,
+        start_time: '2026-07-18T09:00:00.000Z',
+        duration_minutes: 420,
+      };
+
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValue(mockFast);
+      // @ts-expect-error TS(2339)
+      fastingRepository.updateFast.mockResolvedValue(mockUpdatedFast);
+
+      const res = await request(app).put('/fasting/fast-id').send({
+        start_time: '2026-07-18T09:00:00.000Z',
+      });
+
+      expect(res.statusCode).toEqual(200);
+      expect(res.body).toEqual(mockUpdatedFast);
+      expect(fastingRepository.updateFast).toHaveBeenCalledWith(
+        'fast-id',
+        'testUserId',
+        expect.objectContaining({
+          start_time: '2026-07-18T09:00:00.000Z',
+          duration_minutes: 420,
+        })
+      );
+    });
+
+    it('should return 400 error if start_time is after end_time', async () => {
+      const mockFast = {
+        id: 'fast-id',
+        user_id: 'testUserId',
+        start_time: '2026-07-18T10:00:00.000Z',
+        end_time: '2026-07-18T16:00:00.000Z',
+        duration_minutes: 360,
+      };
+
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValue(mockFast);
+
+      const res = await request(app).put('/fasting/fast-id').send({
+        start_time: '2026-07-18T17:00:00.000Z',
+      });
+
+      expect(res.statusCode).toEqual(400);
+      expect(res.body.error).toContain('start_time must be before end_time');
+    });
+
+    it('should nullify duration_minutes if end_time is nullified', async () => {
+      const mockFast = {
+        id: 'fast-id',
+        user_id: 'testUserId',
+        start_time: '2026-07-18T10:00:00.000Z',
+        end_time: '2026-07-18T16:00:00.000Z',
+        duration_minutes: 360,
+      };
+
+      const mockUpdatedFast = {
+        ...mockFast,
+        end_time: null,
+        duration_minutes: null,
+        status: 'ACTIVE',
+      };
+
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValue(mockFast);
+      // @ts-expect-error TS(2339)
+      fastingRepository.updateFast.mockResolvedValue(mockUpdatedFast);
+
+      const res = await request(app).put('/fasting/fast-id').send({
+        end_time: null,
+        status: 'ACTIVE',
+      });
+
+      expect(res.statusCode).toEqual(200);
+      expect(res.body.duration_minutes).toBeNull();
+      expect(fastingRepository.updateFast).toHaveBeenCalledWith(
+        'fast-id',
+        'testUserId',
+        expect.objectContaining({
+          end_time: null,
+          duration_minutes: null,
+        })
+      );
+    });
+
+    it('should return 404 if fast does not exist', async () => {
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValue(null);
+
+      const res = await request(app)
+        .put('/fasting/nonexistent-id')
+        .send({ fasting_type: '16:8 Leangains' });
+
+      expect(res.statusCode).toEqual(404);
+      expect(res.body.error).toContain('Fast not found');
+    });
+  });
+
+  describe('DELETE /fasting/:id', () => {
+    it('should delete fast successfully and return 200', async () => {
+      const mockDeletedFast = {
+        id: 'fast-id',
+        user_id: 'testUserId',
+        start_time: '2026-07-18T10:00:00.000Z',
+      };
+
+      // @ts-expect-error TS(2339)
+      fastingRepository.deleteFastingLog.mockResolvedValue(mockDeletedFast);
+
+      const res = await request(app).delete('/fasting/fast-id');
+
+      expect(res.statusCode).toEqual(200);
+      expect(res.body.message).toContain('deleted successfully');
+      expect(res.body.deletedFast).toEqual(mockDeletedFast);
+      expect(fastingRepository.deleteFastingLog).toHaveBeenCalledWith(
+        'fast-id',
+        'testUserId'
+      );
+    });
+
+    it('should return 404 if fast does not exist during delete', async () => {
+      // @ts-expect-error TS(2339)
+      fastingRepository.deleteFastingLog.mockResolvedValue(null);
+
+      const res = await request(app).delete('/fasting/nonexistent-id');
+
+      expect(res.statusCode).toEqual(404);
+      expect(res.body.error).toContain('Fast not found');
+    });
+  });
+
+  describe('POST /fasting/end mood', () => {
+    const endTime = '2026-07-18T16:00:00.000Z';
+    const activeFast = {
+      id: 'fast-id',
+      user_id: 'testUserId',
+      start_time: '2026-07-18T00:00:00.000Z',
+    };
+
+    it('brings the mood into the range the mood column carries', async () => {
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValue(activeFast);
+      // @ts-expect-error TS(2339)
+      fastingRepository.endFast.mockResolvedValue({ id: 'fast-id' });
+
+      const res = await request(app)
+        .post('/fasting/end')
+        .send({ id: 'fast-id', end_time: endTime, mood: { value: 8 } });
+
+      expect(res.statusCode).toEqual(200);
+      expect(moodRepository.createCheckin).toHaveBeenCalledWith('testUserId', {
+        moodValue: 10,
+        notes: null,
+        entryTimestamp: endTime,
+        entryDate: instantToDay(endTime, 'UTC'),
+      });
+    });
+
+    it('dates the check-in in the user timezone, not the UTC day', async () => {
+      const lateEnd = '2026-10-20T03:30:00.000Z';
+      vi.mocked(loadUserTimezone).mockResolvedValue('America/Chicago');
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValue(activeFast);
+      // @ts-expect-error TS(2339)
+      fastingRepository.endFast.mockResolvedValue({ id: 'fast-id' });
+
+      const res = await request(app)
+        .post('/fasting/end')
+        .send({ id: 'fast-id', end_time: lateEnd, mood: { value: 50 } });
+
+      expect(res.statusCode).toEqual(200);
+      expect(moodRepository.createCheckin).toHaveBeenCalledWith('testUserId', {
+        moodValue: 50,
+        notes: null,
+        entryTimestamp: lateEnd,
+        entryDate: '2026-10-19',
+      });
+      vi.mocked(loadUserTimezone).mockResolvedValue('UTC');
+    });
+
+    it('clamps the mood on the auto-calculated fast too', async () => {
+      // @ts-expect-error TS(2339)
+      fastingAutoCalculationService.getCurrentAutoFast.mockResolvedValue({
+        start_time: '2026-07-18T00:00:00.000Z',
+      });
+      // @ts-expect-error TS(2339)
+      fastingRepository.createCompletedFast.mockResolvedValue({ id: 'auto' });
+
+      const res = await request(app)
+        .post('/fasting/end')
+        .send({
+          id: 'auto-current',
+          end_time: endTime,
+          mood: { value: 150, notes: 'Done' },
+        });
+
+      expect(res.statusCode).toEqual(200);
+      expect(moodRepository.createCheckin).toHaveBeenCalledWith('testUserId', {
+        moodValue: 100,
+        notes: 'Done',
+        entryTimestamp: endTime,
+        entryDate: instantToDay(endTime, 'UTC'),
+      });
+    });
+
+    it('ends an auto-calculated fast with an auto-prefixed id from the client', async () => {
+      // @ts-expect-error TS(2339)
+      fastingAutoCalculationService.getCurrentAutoFast.mockResolvedValue({
+        start_time: '2026-07-18T00:00:00.000Z',
+        target_end_time: '2026-07-18T16:00:00.000Z',
+        fasting_type: '16:8',
+      });
+      // @ts-expect-error TS(2339)
+      fastingRepository.createCompletedFast.mockResolvedValue({
+        id: 'completed-uuid',
+        start_time: '2026-07-18T00:00:00.000Z',
+        end_time: endTime,
+        duration_minutes: 960,
+      });
+
+      const res = await request(app).post('/fasting/end').send({
+        id: 'auto-2026-07-18T00:00:00.000Z',
+        start_time: '2026-07-18T00:00:00.000Z',
+        end_time: endTime,
+      });
+
+      expect(res.statusCode).toEqual(200);
+      expect(fastingRepository.createCompletedFast).toHaveBeenCalledWith(
+        'testUserId',
+        '2026-07-18T00:00:00.000Z',
+        endTime,
+        '2026-07-18T16:00:00.000Z',
+        960,
+        '16:8'
+      );
+      expect(fastingRepository.getFastingById).not.toHaveBeenCalled();
+    });
+
+    it('rejects ending an eating window as a fast', async () => {
+      const res = await request(app).post('/fasting/end').send({
+        id: 'auto-eating-window-2026-07-18T00:00:00.000Z',
+        start_time: '2026-07-18T00:00:00.000Z',
+        end_time: endTime,
+      });
+
+      expect(res.statusCode).toEqual(400);
+      expect(res.body.error).toContain('Cannot end an eating window');
+      expect(fastingRepository.createCompletedFast).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid timestamp dates in fast end request', async () => {
+      const res = await request(app).post('/fasting/end').send({
+        id: 'auto-current',
+        start_time: 'not-a-date',
+        end_time: endTime,
+      });
+
+      expect(res.statusCode).toEqual(400);
+      expect(res.body.error).toContain('Valid start_time and end_time');
+      expect(fastingRepository.createCompletedFast).not.toHaveBeenCalled();
+    });
+
+    it('rejects a non-string fast id', async () => {
+      const res = await request(app).post('/fasting/end').send({
+        id: 12345,
+        end_time: endTime,
+      });
+
+      expect(res.statusCode).toEqual(400);
+      expect(res.body.error).toContain('Valid fast id is required');
+    });
+
+    it('rejects a mood that is not a number before ending anything', async () => {
+      const res = await request(app)
+        .post('/fasting/end')
+        .send({ id: 'fast-id', end_time: endTime, mood: { value: 'great' } });
+
+      expect(res.statusCode).toEqual(400);
+      expect(res.body.error).toBe('Mood value must be a number');
+      expect(fastingRepository.getFastingById).not.toHaveBeenCalled();
+      expect(fastingRepository.endFast).not.toHaveBeenCalled();
+      expect(moodRepository.createCheckin).not.toHaveBeenCalled();
+    });
+
+    it('logs the mood only after the fast has ended', async () => {
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValue(activeFast);
+      // @ts-expect-error TS(2339)
+      fastingRepository.endFast.mockResolvedValue({ id: 'fast-id' });
+
+      await request(app)
+        .post('/fasting/end')
+        .send({ id: 'fast-id', end_time: endTime, mood: { value: 50 } })
+        .expect(200);
+
+      const ended = vi.mocked(fastingRepository.endFast).mock
+        .invocationCallOrder[0]!;
+      const logged = vi.mocked(moodRepository.createCheckin).mock
+        .invocationCallOrder[0]!;
+      expect(logged).toBeGreaterThan(ended);
+    });
+
+    it('logs no mood when ending the fast fails', async () => {
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValue(activeFast);
+      // @ts-expect-error TS(2339)
+      fastingRepository.endFast.mockRejectedValueOnce(new Error('db down'));
+
+      await request(app)
+        .post('/fasting/end')
+        .send({ id: 'fast-id', end_time: endTime, mood: { value: 50 } })
+        .expect(500);
+
+      expect(moodRepository.createCheckin).not.toHaveBeenCalled();
+    });
+
+    it('logs no second mood when a retried end finds the first check-in', async () => {
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValueOnce({
+        ...activeFast,
+        status: 'COMPLETED',
+      });
+      // @ts-expect-error TS(2339)
+      fastingRepository.endFast.mockResolvedValue({ id: 'fast-id' });
+      vi.mocked(moodRepository.hasManualCheckinAt).mockResolvedValueOnce(true);
+
+      await request(app)
+        .post('/fasting/end')
+        .send({ id: 'fast-id', end_time: endTime, mood: { value: 50 } })
+        .expect(200);
+
+      expect(fastingRepository.endFast).toHaveBeenCalled();
+      expect(moodRepository.hasManualCheckinAt).toHaveBeenCalledWith(
+        'testUserId',
+        endTime
+      );
+      expect(moodRepository.createCheckin).not.toHaveBeenCalled();
+    });
+
+    it('recovers the mood on a retry after its first write failed', async () => {
+      // First attempt: the fast ends, then the mood write fails.
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValueOnce(activeFast);
+      // @ts-expect-error TS(2339)
+      fastingRepository.endFast.mockResolvedValue({ id: 'fast-id' });
+      vi.mocked(moodRepository.createCheckin).mockRejectedValueOnce(
+        new Error('db down')
+      );
+      await request(app)
+        .post('/fasting/end')
+        .send({ id: 'fast-id', end_time: endTime, mood: { value: 50 } })
+        .expect(500);
+
+      // Retry: the fast is already completed and no check-in was stored.
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValueOnce({
+        ...activeFast,
+        status: 'COMPLETED',
+      });
+      vi.mocked(moodRepository.hasManualCheckinAt).mockResolvedValueOnce(false);
+      await request(app)
+        .post('/fasting/end')
+        .send({ id: 'fast-id', end_time: endTime, mood: { value: 50 } })
+        .expect(200);
+
+      expect(moodRepository.createCheckin).toHaveBeenCalledTimes(2);
+      expect(moodRepository.createCheckin).toHaveBeenLastCalledWith(
+        'testUserId',
+        expect.objectContaining({ moodValue: 50, entryTimestamp: endTime })
+      );
+    });
+
+    it('logs no second mood when the auto-calculated fast and its check-in are already recorded', async () => {
+      // @ts-expect-error TS(2339)
+      fastingAutoCalculationService.getCurrentAutoFast.mockResolvedValue({
+        start_time: '2026-07-18T00:00:00.000Z',
+      });
+      // A retry: the insert finds the fast it already stored and returns null.
+      // @ts-expect-error TS(2339)
+      fastingRepository.createCompletedFast.mockResolvedValueOnce(null);
+      vi.mocked(moodRepository.hasManualCheckinAt).mockResolvedValueOnce(true);
+
+      await request(app)
+        .post('/fasting/end')
+        .send({ id: 'auto-current', end_time: endTime, mood: { value: 50 } })
+        .expect(200);
+
+      expect(moodRepository.createCheckin).not.toHaveBeenCalled();
+    });
+
+    it('recovers the auto-calculated fast mood when its check-in is missing on a retry', async () => {
+      // @ts-expect-error TS(2339)
+      fastingAutoCalculationService.getCurrentAutoFast.mockResolvedValue({
+        start_time: '2026-07-18T00:00:00.000Z',
+      });
+      // @ts-expect-error TS(2339)
+      fastingRepository.createCompletedFast.mockResolvedValueOnce(null);
+      vi.mocked(moodRepository.hasManualCheckinAt).mockResolvedValueOnce(false);
+
+      await request(app)
+        .post('/fasting/end')
+        .send({ id: 'auto-current', end_time: endTime, mood: { value: 50 } })
+        .expect(200);
+
+      expect(moodRepository.createCheckin).toHaveBeenCalledWith(
+        'testUserId',
+        expect.objectContaining({ moodValue: 50, entryTimestamp: endTime })
+      );
+    });
+
+    it('ends the fast without logging a mood that carries no value', async () => {
+      // @ts-expect-error TS(2339)
+      fastingRepository.getFastingById.mockResolvedValue(activeFast);
+      // @ts-expect-error TS(2339)
+      fastingRepository.endFast.mockResolvedValue({ id: 'fast-id' });
+
+      const res = await request(app)
+        .post('/fasting/end')
+        .send({ id: 'fast-id', end_time: endTime, mood: { notes: 'Fine' } });
+
+      expect(res.statusCode).toEqual(200);
+      expect(fastingRepository.endFast).toHaveBeenCalled();
+      expect(moodRepository.createCheckin).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Fasting Preferences & Auto Calculation', () => {
+    it('GET /fasting/preferences should return preferences', async () => {
+      const mockPrefs = {
+        user_id: 'testUserId',
+        auto_calculate: true,
+        default_protocol: '16-8',
+        target_fasting_hours: 16,
+        target_eating_hours: 8,
+        calorie_threshold: 10,
+        pre_end_alert_minutes: 30,
+        eating_window_alert: false,
+      };
+
+      // @ts-expect-error TS(2339)
+      fastingPreferencesRepository.getFastingPreferences.mockResolvedValue(
+        mockPrefs
+      );
+
+      const res = await request(app).get('/fasting/preferences');
+      expect(res.statusCode).toEqual(200);
+      expect(res.body).toEqual(mockPrefs);
+    });
+
+    it('PUT /fasting/preferences should update and return preferences', async () => {
+      const updatedPrefs = {
+        user_id: 'testUserId',
+        auto_calculate: true,
+        default_protocol: '18-6',
+        target_fasting_hours: 18,
+        target_eating_hours: 6,
+        calorie_threshold: 15,
+        pre_end_alert_minutes: 30,
+        eating_window_alert: true,
+      };
+
+      // @ts-expect-error TS(2339)
+      fastingPreferencesRepository.upsertFastingPreferences.mockResolvedValue(
+        updatedPrefs
+      );
+
+      const res = await request(app)
+        .put('/fasting/preferences')
+        .send(updatedPrefs);
+      expect(res.statusCode).toEqual(200);
+      expect(res.body).toEqual(updatedPrefs);
+    });
+
+    it('GET /fasting/calculated should return calculated history', async () => {
+      const mockCalculated = [
+        {
+          id: 'auto-1',
+          user_id: 'testUserId',
+          start_time: '2026-10-02T19:00:00.000Z',
+          end_time: '2026-10-03T11:00:00.000Z',
+          target_end_time: '2026-10-03T11:00:00.000Z',
+          duration_minutes: 960,
+          fasting_type: '16:8 Leangains',
+          status: 'COMPLETED',
+          is_auto_calculated: true,
+        },
+      ];
+
+      // @ts-expect-error TS(2339)
+      fastingAutoCalculationService.getCalculatedFastingHistory.mockResolvedValue(
+        mockCalculated
+      );
+
+      const res = await request(app).get(
+        '/fasting/calculated?startDate=2026-10-01&endDate=2026-10-03'
+      );
+      expect(res.statusCode).toEqual(200);
+      expect(res.body).toEqual(mockCalculated);
+    });
+  });
+
+  describe('POST /fasting/start client_id idempotency', () => {
+    const CLIENT_UUID = '33333333-3333-4333-8333-333333333333';
+    const baseBody = {
+      start_time: '2026-11-26T10:00:00.000Z',
+      target_end_time: '2026-11-27T02:00:00.000Z',
+      fasting_type: '16:8 Leangains',
+    };
+
+    it('creates a fast with valid UUID client_id and returns 201', async () => {
+      const createdRow = {
+        id: 'fast-1',
+        user_id: 'testUserId',
+        ...baseBody,
+        status: 'ACTIVE',
+        client_id: CLIENT_UUID,
+      };
+      vi.mocked(fastingRepository.findFastingLogByClientId).mockResolvedValue(
+        null
+      );
+      vi.mocked(fastingRepository.getCurrentFast).mockResolvedValue(null);
+      vi.mocked(fastingRepository.createFastingLog).mockResolvedValue(
+        createdRow as never
+      );
+
+      const res = await request(app)
+        .post('/fasting/start')
+        .send({ ...baseBody, client_id: CLIENT_UUID });
+
+      expect(res.statusCode).toEqual(201);
+      expect(res.body).toEqual(createdRow);
+      expect(fastingRepository.createFastingLog).toHaveBeenCalledWith(
+        'testUserId',
+        baseBody.start_time,
+        baseBody.target_end_time,
+        baseBody.fasting_type,
+        CLIENT_UUID
+      );
+    });
+
+    it('rejects non-UUID client_id with 400', async () => {
+      const res = await request(app)
+        .post('/fasting/start')
+        .send({ ...baseBody, client_id: 'not-a-uuid' });
+
+      expect(res.statusCode).toEqual(400);
+      expect(res.body.error).toEqual('client_id must be a UUID.');
+      expect(fastingRepository.findFastingLogByClientId).not.toHaveBeenCalled();
+    });
+
+    it('replays an active fast with 200 without calling getCurrentFast or createFastingLog', async () => {
+      const existingActive = {
+        id: 'fast-active-1',
+        user_id: 'testUserId',
+        ...baseBody,
+        status: 'ACTIVE',
+        client_id: CLIENT_UUID,
+      };
+      vi.mocked(fastingRepository.findFastingLogByClientId).mockResolvedValue(
+        existingActive as never
+      );
+
+      const res = await request(app)
+        .post('/fasting/start')
+        .send({ ...baseBody, client_id: CLIENT_UUID });
+
+      expect(res.statusCode).toEqual(200);
+      expect(res.body).toEqual(existingActive);
+      expect(fastingRepository.getCurrentFast).not.toHaveBeenCalled();
+      expect(fastingRepository.createFastingLog).not.toHaveBeenCalled();
+    });
+
+    it('replays an already-completed fast with 200', async () => {
+      const existingCompleted = {
+        id: 'fast-done-1',
+        user_id: 'testUserId',
+        ...baseBody,
+        end_time: '2026-11-26T11:00:00.000Z',
+        status: 'COMPLETED',
+        client_id: CLIENT_UUID,
+      };
+      vi.mocked(fastingRepository.findFastingLogByClientId).mockResolvedValue(
+        existingCompleted as never
+      );
+
+      const res = await request(app)
+        .post('/fasting/start')
+        .send({ ...baseBody, client_id: CLIENT_UUID });
+
+      expect(res.statusCode).toEqual(200);
+      expect(res.body).toEqual(existingCompleted);
+      expect(fastingRepository.getCurrentFast).not.toHaveBeenCalled();
+    });
+
+    it('resolves concurrent unique-violation 23505 on idx_fasting_logs_user_client_id with 200', async () => {
+      const winnerRow = {
+        id: 'fast-winner',
+        user_id: 'testUserId',
+        ...baseBody,
+        status: 'ACTIVE',
+        client_id: CLIENT_UUID,
+      };
+      vi.mocked(fastingRepository.findFastingLogByClientId)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(winnerRow as never);
+      vi.mocked(fastingRepository.getCurrentFast).mockResolvedValue(null);
+      vi.mocked(fastingRepository.createFastingLog).mockRejectedValue(
+        Object.assign(new Error('duplicate key'), {
+          code: '23505',
+          constraint: 'idx_fasting_logs_user_client_id',
+        })
+      );
+
+      const res = await request(app)
+        .post('/fasting/start')
+        .send({ ...baseBody, client_id: CLIENT_UUID });
+
+      expect(res.statusCode).toEqual(200);
+      expect(res.body).toEqual(winnerRow);
+    });
+
+    it('returns 400 when an active fast exists for a different or omitted client_id', async () => {
+      vi.mocked(fastingRepository.findFastingLogByClientId).mockResolvedValue(
+        null
+      );
+      vi.mocked(fastingRepository.getCurrentFast).mockResolvedValue({
+        id: 'other-fast',
+      } as never);
+
+      const resDifferent = await request(app)
+        .post('/fasting/start')
+        .send({ ...baseBody, client_id: CLIENT_UUID });
+      expect(resDifferent.statusCode).toEqual(400);
+
+      const resOmitted = await request(app)
+        .post('/fasting/start')
+        .send(baseBody);
+      expect(resOmitted.statusCode).toEqual(400);
+    });
+
+    it('returns 500 when 23505 race-recovery lookup rejects', async () => {
+      vi.mocked(fastingRepository.findFastingLogByClientId)
+        .mockResolvedValueOnce(null)
+        .mockRejectedValueOnce(new Error('lookup failed'));
+      vi.mocked(fastingRepository.getCurrentFast).mockResolvedValue(null);
+      vi.mocked(fastingRepository.createFastingLog).mockRejectedValue(
+        Object.assign(new Error('duplicate key'), {
+          code: '23505',
+          constraint: 'idx_fasting_logs_user_client_id',
+        })
+      );
+
+      const res = await request(app)
+        .post('/fasting/start')
+        .send({ ...baseBody, client_id: CLIENT_UUID });
+
+      expect(res.statusCode).toEqual(500);
+      expect(res.body).toEqual({ error: 'Failed to start fast' });
+    });
+
+    it('replays 200 when initial client_id lookup misses, active fast hits, and re-lookup finds the committed row', async () => {
+      const winnerRow = {
+        id: 'fast-raced-active',
+        user_id: 'testUserId',
+        ...baseBody,
+        status: 'ACTIVE',
+        client_id: CLIENT_UUID,
+      };
+      vi.mocked(fastingRepository.findFastingLogByClientId)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(winnerRow as never);
+      vi.mocked(fastingRepository.getCurrentFast).mockResolvedValue({
+        id: 'fast-raced-active',
+      } as never);
+
+      const res = await request(app)
+        .post('/fasting/start')
+        .send({ ...baseBody, client_id: CLIENT_UUID });
+
+      expect(res.statusCode).toEqual(200);
+      expect(res.body).toEqual(winnerRow);
+      expect(fastingRepository.createFastingLog).not.toHaveBeenCalled();
+    });
+  });
+});

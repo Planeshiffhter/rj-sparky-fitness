@@ -1,0 +1,395 @@
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import re
+from datetime import date, datetime, timedelta, timezone
+
+logging.basicConfig(level=logging.DEBUG)
+logger = logging.getLogger(__name__)
+
+MOCK_DATA_DIR = "mock_data"
+os.makedirs(MOCK_DATA_DIR, exist_ok=True)
+IS_CN = bool(os.getenv("GARMIN_SERVICE_IS_CN", "false").lower() == "true")
+
+# Defaults for the mock-data options. They are no longer configured by env:
+# the main server sends them per request, and only does so while an admin has
+# turned on the `mock_data_enabled` global setting.
+GARMIN_DATA_SOURCE = "garmin"
+SAVE_MOCK_DATA = False
+
+if IS_CN:
+    logger.info("Configured for Garmin China (CN) region.")
+
+
+ALL_HEALTH_METRICS = [
+    # Daily summary metrics
+    "daily_summary",
+    "steps",
+    "total_distance",
+    "highly_active_seconds",
+    "active_seconds",
+    "sedentary_seconds",
+    "active_calories",
+    "bmr_calories",
+    "total_calories",
+    # Health metrics
+    "heart_rates",
+    "sleep",
+    "stress",
+    "respiration",
+    "spo2",
+    "intensity_minutes",
+    "training_readiness",
+    "training_status",
+    "max_metrics",
+    "hrv",
+    "lactate_threshold",
+    "endurance_score",
+    "hill_score",
+    "race_predictions",
+    "blood_pressure",
+    "body_battery",
+    "menstrual_data",
+    "floors",
+    "fitness_age",
+    "body_composition",
+    "hydration",
+    "recovery_time",
+    "training_load",
+    "acute_load",
+]
+
+DAILY_CALORIE_FIELD_ALIASES = {
+    "active_calories": ("activeKilocalories", "activeCalories"),
+    "bmr_calories": ("bmrKilocalories", "bmrCalories"),
+    "total_calories": ("totalKilocalories", "totalCalories"),
+}
+
+
+def extract_daily_calories(summary_data):
+    """Normalize Garmin daily-summary calorie fields across known API aliases."""
+    normalized = {}
+    for metric, aliases in DAILY_CALORIE_FIELD_ALIASES.items():
+        for alias in aliases:
+            value = summary_data.get(alias)
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                numeric_value = float(value)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(numeric_value) or numeric_value < 0:
+                continue
+            normalized[metric] = numeric_value
+            break
+    return normalized
+
+
+def project_daily_calorie_metrics(summary_data, current_date, requested_metrics):
+    """Build health-data records for requested Garmin daily calorie metrics."""
+    normalized = extract_daily_calories(summary_data)
+    return {
+        metric: [{"date": current_date, "value": value}]
+        for metric, value in normalized.items()
+        if metric in requested_metrics
+    }
+
+
+def _garmin_time(summary_data, key):
+    """A Garmin summary timestamp ("2026-12-01T09:46:00.0") as a naive datetime."""
+    raw = summary_data.get(key)
+    if not isinstance(raw, str):
+        return None
+    try:
+        return datetime.fromisoformat(raw[:19])
+    except ValueError:
+        return None
+
+
+def _summary_day_ends_at(summary_data, ended_gmt):
+    """When the summary's day ends, in UTC.
+
+    That's the next local midnight, using the UTC offset at the end of Garmin's
+    data, so a daylight saving change earlier in the day (23 or 25 hour days)
+    is already applied. Falls back to 24 hours after the start without local
+    times.
+    """
+    started_local = _garmin_time(summary_data, "wellnessStartTimeLocal")
+    ended_local = _garmin_time(summary_data, "wellnessEndTimeLocal")
+    if started_local and ended_local:
+        next_midnight = datetime.combine(
+            started_local.date() + timedelta(days=1), datetime.min.time()
+        )
+        return (next_midnight - (ended_local - ended_gmt)).replace(tzinfo=timezone.utc)
+    started_gmt = _garmin_time(summary_data, "wellnessStartTimeGmt")
+    if started_gmt is None:
+        return None
+    return started_gmt.replace(tzinfo=timezone.utc) + timedelta(hours=24)
+
+
+def totals_captured_at(summary_data, fetched_at):
+    """The capture stamp for a day's cumulative totals.
+
+    While a day is still under way, Garmin only has data up to the watch's last
+    upload (wellnessEndTimeGmt), which can be hours before the sync. The server
+    extrapolates today's total_calories from this instant, so stamping the fetch
+    time makes a 5 pm total look like an 11 pm one. Once the day is over (past
+    its local midnight), it keeps the fetch time as before, complete or not, so
+    the server's newest-stamp-wins gate still accepts later syncs of past days
+    whatever older stamps it holds. Falls back to the fetch time when the
+    fields are missing, unparseable or later than the fetch.
+    """
+    summary_data = summary_data or {}
+    ended_gmt = _garmin_time(summary_data, "wellnessEndTimeGmt")
+    if ended_gmt is None:
+        return fetched_at
+    ended_at = ended_gmt.replace(tzinfo=timezone.utc)
+    day_ends_at = _summary_day_ends_at(summary_data, ended_gmt)
+    if day_ends_at is None or fetched_at >= day_ends_at or ended_at > fetched_at:
+        return fetched_at
+    return ended_at
+
+
+def body_composition_record(entry, current_date):
+    """One Garmin weigh-in as a body_composition record for the server.
+
+    Garmin's `date` is an epoch of the *local* clock time, so turning it into a
+    day on a server in another time zone moves evening weigh-ins to the next
+    day. `calendarDate` is already the day it belongs to. Falls back to the day
+    being synced, which is what get_body_composition was asked for.
+    """
+    return {
+        "date": entry.get("calendarDate") or current_date,
+        "weight": safe_convert(entry.get("weight"), grams_to_kg),
+        "body_fat_percentage": entry.get("bodyFat"),
+        "bmi": entry.get("bmi"),
+        "body_water_percentage": entry.get("bodyWater"),
+        "bone_mass": safe_convert(entry.get("boneMass"), grams_to_kg),
+        "muscle_mass": safe_convert(entry.get("muscleMass"), grams_to_kg),
+    }
+
+
+def _is_valid_body_battery_value(value):
+    return (
+        value is not None
+        and not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+    )
+
+
+def project_body_battery_fallback(body_battery_data, current_date):
+    """Build valid body_battery records from Garmin get_body_battery() fallback responses."""
+    if not isinstance(body_battery_data, list):
+        return []
+
+    records = []
+    for bb_entry in body_battery_data:
+        if not isinstance(bb_entry, dict):
+            continue
+
+        raw_values = bb_entry.get("bodyBatteryValuesArray")
+        bb_values = raw_values if isinstance(raw_values, list) else []
+        valid_bb_values = [
+            v[1]
+            for v in bb_values
+            if isinstance(v, (list, tuple))
+            and len(v) > 1
+            and _is_valid_body_battery_value(v[1])
+        ]
+        bb_highest = max(valid_bb_values, default=None)
+        bb_lowest = min(valid_bb_values, default=None)
+        bb_current = valid_bb_values[-1] if valid_bb_values else None
+        raw_charged = bb_entry.get("charged")
+        raw_drained = bb_entry.get("drained")
+        bb_charged = raw_charged if _is_valid_body_battery_value(raw_charged) else None
+        bb_drained = raw_drained if _is_valid_body_battery_value(raw_drained) else None
+
+        if any(
+            v is not None
+            for v in (bb_highest, bb_lowest, bb_charged, bb_drained, bb_current)
+        ):
+            records.append(
+                {
+                    "date": current_date,
+                    "body_battery_highest": bb_highest,
+                    "body_battery_lowest": bb_lowest,
+                    "body_battery_at_wake": None,  # Not available in this endpoint
+                    "body_battery_charged": bb_charged,
+                    "body_battery_drained": bb_drained,
+                    "body_battery_current": bb_current,
+                }
+            )
+
+    return records
+
+
+def safe_convert(value, conversion_func):
+    """Safely apply a conversion function to a value, returning None if the value is None."""
+    return conversion_func(value) if value is not None else None
+
+
+def grams_to_kg(g):
+    """Convert grams to kilograms."""
+    return g / 1000.0
+
+
+def meters_to_km(m):
+    """Convert meters to kilometers."""
+    return m / 1000.0
+
+
+def seconds_to_minutes(s):
+    """Convert seconds to minutes."""
+    return s / 60.0
+
+
+def get_dates_in_range(start_date_str, end_date_str):
+    start_date = date.fromisoformat(start_date_str)
+    end_date = date.fromisoformat(end_date_str)
+    delta = timedelta(days=1)
+    dates = []
+    current_date = start_date
+    while current_date <= end_date:
+        dates.append(current_date.isoformat())
+        current_date += delta
+    return dates
+
+
+def clean_garmin_data(data):
+    """
+    Recursively remove fields that are None or specific Garmin internal IDs.
+    Also, attempt to parse strings that are valid JSON.
+    Note: Zero values are kept as they can be legitimate (0 steps, 0 floors, etc.)
+    """
+    if isinstance(data, dict):
+        cleaned_dict = {}
+        for k, v in data.items():
+            if (
+                v is not None
+                and k
+                not in [
+                    "ownerId",
+                    "userProfilePk",
+                    "permissionId",
+                    "userRoles",
+                    "equipmentTypeId",
+                ]
+                and "endConditionCompare" not in k
+            ):
+                cleaned_value = clean_garmin_data(v)
+                if cleaned_value is not None:
+                    cleaned_dict[k] = cleaned_value
+        if not cleaned_dict:
+            logger.warning(
+                "clean_garmin_data: sub-object dropped because all values were None or excluded (keys were: %s)",
+                list(data.keys()),
+            )
+            return None
+        return cleaned_dict
+    elif isinstance(data, list):
+        return [clean_garmin_data(item) for item in data]
+    elif isinstance(data, str):
+        # Attempt to parse string as JSON, handling non-standard escapes
+        try:
+            parsed_json = json.loads(data.replace('""', '"'))
+            # If successfully parsed, recursively clean the parsed object
+            return clean_garmin_data(parsed_json)
+        except json.JSONDecodeError:
+            # If not valid JSON, return the original string
+            return data
+    return data
+
+
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def mock_filename(prefix: str, start_date: str, end_date: str) -> str:
+    """Name a capture bundle after the chunk range it covers.
+
+    The dates arrive from the request body as plain strings, and the result is
+    joined onto MOCK_DATA_DIR, so anything that is not an ISO calendar day is
+    dropped rather than allowed to walk out of that directory.
+    """
+    if _DATE_RE.match(start_date) and _DATE_RE.match(end_date):
+        return f"{prefix}_{start_date}_{end_date}.json"
+    return f"{prefix}.json"
+
+
+def _save_to_local_file(filename: str, data: dict):
+    """Saves data to a local JSON file within the mock_data directory."""
+    os.makedirs(MOCK_DATA_DIR, exist_ok=True)
+    filepath = os.path.join(MOCK_DATA_DIR, filename)
+    with open(filepath, "w") as f:
+        json.dump(data, f, indent=4)
+    logger.info(f"Data saved to local file: {filepath}")
+
+
+def _load_from_local_file(filename: str) -> dict | None:
+    """Loads data from a local JSON file within the mock_data directory."""
+    filepath = os.path.join(MOCK_DATA_DIR, filename)
+    if os.path.exists(filepath):
+        with open(filepath, "r") as f:
+            data = json.load(f)
+        logger.info(f"Data loaded from local file: {filepath}")
+        return data
+    logger.warning(f"Local file not found: {filepath}")
+    return None
+
+
+def convert_activities_units(activities):
+    """Convert units for a list of activities."""
+    for activity in activities:
+        activity["distance"] = safe_convert(activity.get("distance"), meters_to_km)
+        activity["duration"] = safe_convert(
+            activity.get("duration"), seconds_to_minutes
+        )
+        activity["elapsedDuration"] = safe_convert(
+            activity.get("elapsedDuration"), seconds_to_minutes
+        )
+        activity["movingDuration"] = safe_convert(
+            activity.get("movingDuration"), seconds_to_minutes
+        )
+        # Add other activity-level conversions here if needed
+    return activities
+
+
+def convert_user_summary_units(summary):
+    """Convert units for the user summary."""
+    if summary and "totalWeight" in summary:
+        summary["totalWeight"] = safe_convert(summary.get("totalWeight"), grams_to_kg)
+    # Add other summary-level conversions here if needed
+    return summary
+
+
+def map_garmin_stress_to_mood(stress_level):
+    """
+    Maps Garmin stress level (0-100) to SparkyFitness mood value (0-100).
+    -1, -2 indicate no data.
+    """
+    if stress_level is None or stress_level < 0:
+        return None, None  # No mood if no valid stress data
+
+    if 0 <= stress_level <= 10:
+        return 95, "Excited"  # 91-100
+    elif 11 <= stress_level <= 25:
+        return 85, "Happy"  # 81-90
+    elif 26 <= stress_level <= 35:
+        return 75, "Confident"  # 71-80
+    elif 36 <= stress_level <= 50:
+        return 65, "Calm"  # 61-70
+    elif 51 <= stress_level <= 60:
+        return 55, "Thoughtful"  # 51-60
+    elif 61 <= stress_level <= 75:
+        return 45, "Neutral"  # 41-50
+    elif 76 <= stress_level <= 85:
+        return 35, "Worried"  # 31-40
+    elif 86 <= stress_level <= 95:
+        return 25, "Angry"  # 21-30
+    elif 96 <= stress_level <= 100:
+        return 15, "Sad/Tired"  # 10-20
+    else:
+        return 50, "Neutral"  # Default or unhandled range

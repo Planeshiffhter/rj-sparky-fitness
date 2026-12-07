@@ -1,0 +1,451 @@
+{
+  "nav": {
+    "diary": "Dagbog",
+    "reports": "Rapporter",
+    "goals": "Mål",
+    "settings": "Indstillinger",
+    "admin": "Admin",
+    "checkin": "Tjek ind",
+    "foods": "Fødevare",
+    "pregnancy": "Graviditet"
+  },
+  "aboutDialog": {
+    "title": "Om rj-sparky-fitness",
+    "description1": "rj-sparky-fitness: Bygget til familier. Drevet af AI. Track mad, fitness, vand og sundhed – sammen.",
+    "joinDiscord": "Bliv en del af vores fællesskab på Discord: ",
+    "discordLink": "discord.gg/vcnMT5cPEA",
+    "gotIt": "Forstået",
+    "close": "Luk",
+    "applicationVersion": "Applikation Version ",
+    "moreInfoVisit": "For mere information, besøg ",
+    "githubRepo": "GitHub repository",
+    "wgerApi": "Wger API (Øvelses Data)",
+    "foodDataApis": "Fødevare API'er:",
+    "nutritionixApi": "Nutritionix API",
+    "technologiesUsed": "Anvendte teknologier:",
+    "frontend": "Brugerflade:",
+    "externalApis": "Eksterne API'er:",
+    "backend": "Backend:",
+    "fatsecretApi": "FatSecret API",
+    "openFoodFactsApi": "Open Food Facts API"
+  },
+  "exercise": {
+    "title": "Øvelser",
+    "addExerciseDialog": {
+      "title": "Tilføj motion",
+      "myExercisesTab": "Mine øvelser",
+      "onlineTab": "Online",
+      "categoryLabel": "Kategori",
+      "selectCategoryPlaceholder": "Vælg en kategori",
+      "categoryGeneral": "Generelt",
+      "categoryStrength": "Styrke",
+      "categoryCardio": "Konditionstræning",
+      "categoryYoga": "Yoga",
+      "descriptionLabel": "Beskrivelse",
+      "forcePull": "Træk",
+      "forcePush": "Skub",
+      "levelBeginner": "Begynder",
+      "imagesLabel": "Billeder",
+      "description": "Tilføj en ny øvelse til din database, enten ved at tilføje en brugerdefineret eller importere en fra en ekstern kilde.",
+      "addCustomTab": "Tilføj Brugerdefineret",
+      "importCSVTab": "Importer CSV",
+      "nameLabel": "Navn",
+      "sourceLabel": "Kilde",
+      "forceLabel": "Kraft",
+      "selectForcePlaceholder": "Vælg Kraft",
+      "forceStatic": "Statisk",
+      "levelLabel": "Niveau",
+      "selectLevelPlaceholder": "Vælg niveau",
+      "levelIntermediate": "Øvet",
+      "levelExpert": "Ekspert",
+      "mechanicLabel": "Teknik",
+      "selectMechanicPlaceholder": "Vælg teknik",
+      "mechanicIsolation": "Isolering",
+      "workoutPresetTab": "Træningsskabelon",
+      "instructionsLabel": "Instruktioner (en pr. linje)",
+      "addButton": "Tilføj øvelse",
+      "importDuplicateDescription": "Følgende elementer findes allerede: {{duplicateList}}. Fjern dem fra din fil og prøv igen.",
+      "equipmentLabel": "Udstyr (komma separeret)",
+      "primaryMusclesLabel": "Primære Muskler (komma separeret)",
+      "secondaryMusclesLabel": "Sekundære Muskler (komma separeret)",
+      "addSuccess": "Øvelse tilføjet",
+      "addError": "Tilføjelse af øvelse fejlede",
+      "importSuccess": "Øvelse data importeret",
+      "importDuplicateTitle": "Import fejlede: Duplikerede enheder fundet",
+      "importError": "Import af trænings data fejlede. Prøv igen.",
+      "mechanicCompound": "Flerleds"
+    },
+    "addWorkoutPresetDialog": {
+      "searchPlaceholder": "søg i dine træningsprogrammer...",
+      "recentPresetsTitle": "nylige træningsprogrammer",
+      "noRecentPresets": "Ingen nylige træningsprogrammmer.",
+      "topPresetsTitle": "favorit programmer",
+      "noTopPresets": "Ingen favorit programmer.",
+      "searchResultsTitle": "Resultater",
+      "noMatchingPresets": "Ingen træningsprogrammer matcher din søgning."
+    },
+    "workoutPresetSelector": {
+      "searchPlaceholder": "søg i dine træningsprogrammer...",
+      "recentPresetsTitle": "nylige træningsprogrammer"
+    },
+    "editExerciseEntryDialog": {
+      "avgHeartRateLabel": "Gennemsnitlig puls (bpm)",
+      "avgHeartRatePlaceholder": "Indtast gennemsnitlig puls"
+    }
+  },
+  "medications": {
+    "symptoms": {
+      "linkMed": "Link til Medicin (Valgfri)",
+      "logTitle": "Log Symptom",
+      "symptom": "Symptomer",
+      "addCustom": "Tilføj brugerdefineret symptom",
+      "customName": "Symptom Navn (internt)",
+      "customNamePlaceholder": "f.eks. hududslæt",
+      "displayLabelPlaceholder": "f.eks. Skin Rash",
+      "saveCustom": "Gem Tilpasset Symptom",
+      "severity": "Alvorlighed",
+      "mild": "Mild (1-3)",
+      "moderate": "Moderat (4-6)",
+      "severe": "Hårde (7-10)",
+      "primaryLocation": "Primær placering",
+      "customLocationPlaceholder": "f.eks. Venstre skulder, Kæbe..",
+      "context": "Kontekst / noter",
+      "clear2": "<span></span> Ryd"
+    },
+    "checkin": {
+      "metric": {
+        "energy": "Energi"
+      },
+      "title": "GLP-1 daglig check-in",
+      "save": "Gem check-in",
+      "saveToday": "Gem dagens check-in"
+    },
+    "common": {
+      "logging": "Logging..",
+      "saving": "Gemmer…",
+      "save": "Gem",
+      "reset": "Nulstilling",
+      "custom": "Tilpasset"
+    },
+    "today": {
+      "perfectDays": "Perfekte dage (14d)",
+      "last14": "Sidste 14 dage",
+      "streak": "{{count}}-dags streak",
+      "checklistToday": "Dagens checklist",
+      "checklistMed": "Medicin checkliste",
+      "scheduled": "Planlægning",
+      "snooze": "Snooze",
+      "skip": "Spring over",
+      "doses": "Dose",
+      "dosesToday": "Doser i dag",
+      "undo": "Fortryd",
+      "snoozed": "Snooze",
+      "note2": "Bemærkning: {{notes}}"
+    },
+    "insights": {
+      "disclaimer": "Insights beregnes over en rullende 30-dages vindue. Disse er uddannelsesmæssige skøn, ikke klinisk rådgivning."
+    },
+    "locations": {
+      "general": "Generelt",
+      "head": "Hoved",
+      "chest": "Bryst",
+      "muscles": "Muskeler",
+      "joints": "Led",
+      "back": "Tilbage"
+    },
+    "symptomNames": {
+      "nausea": "Kvalme",
+      "headache": "Hovedpine",
+      "constipation": "Forstoppelse",
+      "diarrhea": "Diarré",
+      "acid_reflux": "Surt opstød / GERD",
+      "stomach_pain": "Mavesmerter / kramper",
+      "dizziness": "Svimmelhed"
+    },
+    "tabs": {
+      "symptoms": "Symptomer",
+      "cabinet": "Skab"
+    },
+    "scheduleDesc": {
+      "daily": "Daglig",
+      "weeklyOn": "Ugentligt på {{days}}",
+      "everyNDays": "Hver {{n}} dage",
+      "monthly": "Månedligt på dag {{day}}",
+      "prn": "Efter behov (PRN)",
+      "taper": "Nedtapning / titrering"
+    },
+    "calendar": {
+      "loggedCount_one": "{{count}} logget symptom",
+      "loggedCount_other": "{{count}} logget symptomer",
+      "maxSeverity": "Maksimal sværhedsgrad: {{n}}"
+    },
+    "reports": {
+      "dosesLogged": "{{count}} dossier logget",
+      "dosesTaken": "Dossier taget",
+      "symptomsColumn": "Symptomer",
+      "dosesLogged2": "{{display_name}} — {{count}} doser registreret",
+      "inj": "({{injections}} injektioner)",
+      "reportingPeriodTo": "Rapporteringsperiode: {{startDate}} til {{endDate}}"
+    },
+    "gi": {
+      "nausea": "Kvalme / uge",
+      "vomiting": "Opkastning / uge"
+    },
+    "fasting": {
+      "start": "Tablet taget — start timer",
+      "waterOnly": "Kun Vand"
+    },
+    "sites": {
+      "customize": "Tilpas websteder"
+    },
+    "glp1": {
+      "now": "Ca. {{currentLevelFraction}}% lige nu"
+    },
+    "addMedicationDialog": {
+      "weekly": "Ugentlig",
+      "daily": "Daglig",
+      "rateStars_one": "Bedøm med {{count}} stjerne",
+      "rateStars_other": "Bedøm med {{count}} stjerner"
+    },
+    "glp1InventoryManager": {
+      "mgML": "· {{concentration_mg_ml}} mg/mL",
+      "inUse": "I brug",
+      "reorder": "Omarranger",
+      "doses": "Doser",
+      "exp": "Udløber {{expiry_date}}",
+      "expired": "Udløbet",
+      "nearExp": "Udløber snart",
+      "bud": "Sidste anvendelsesdato: {{bud_date}}",
+      "expiredBUD": "Sidste anvendelsesdato overskredet (BUD)",
+      "notes": "Bemærkninger: {{notes}}",
+      "labelName": "Etiket / navn",
+      "doseStrengthMg": "Dosisstyrke (mg)",
+      "totalDoses": "Samlet antal doser"
+    }
+  },
+  "exerciseSearch": {
+    "textToSpeechNotSupportedDescription": "Din browser understøtter ikke Web Speech API."
+  },
+  "reports": {
+    "activityReport": {
+      "duration": "Varighed",
+      "heartRateDescriptorNotFound": "Puls deskriptor ikke fundet. Puls diagrammet er ikke tilgængelig.",
+      "heartRate": "Puls frekvens",
+      "heartRateBpm": "Puls frekvens (bpm)",
+      "heartRateTimeInZones": "Puls frekvens tid i Zones",
+      "heartRateBpmLabel": "Puls frekvens (bpm)",
+      "heartRateTimeInZonesTitle": "Puls frekvens tid i Zones"
+    },
+    "restingHeartRate": "Hvilde puls",
+    "heartRateAthletic": "Atletik",
+    "heartRateNormal": "Normal",
+    "heartRateElevated": "Eleveret",
+    "heartRateHigh": "Høj"
+  },
+  "sleepHealth": {
+    "hrv": "Hjertefrekvens Variabilitet",
+    "heartRate": "Puls frekvens",
+    "restingHeartRate": "Hvilde puls"
+  },
+  "logExerciseEntryDialog": {
+    "avgHeartRateLabel": "Gennemsnitlig puls (bpm)",
+    "enterAvgHeartRate": "Indtast gennemsnitlig puls"
+  },
+  "chat": {
+    "toolCategories": {
+      "tooltip": "Vælg chatbot værktøjer",
+      "title": "Chatbot værktøjer",
+      "description": "Færre værktøjer hjælper mindre lokale modeller med at reagere pålideligt.",
+      "presetFull": "Fuld",
+      "clearAll": "Ryd alt",
+      "emptyHint": "Ingen kategorier valgt — chatbot vil bruge standard værktøjssæt.",
+      "food": "Mad og vand",
+      "exercise": "Øvelse",
+      "checkin": "Krop og check-ins",
+      "goals": "Mål",
+      "reports": "Rapporter og Analyser",
+      "coaching": "Coaching",
+      "presetCore": "Kerne",
+      "vision": "Vision",
+      "profile": "Profil & Vaner",
+      "medications": "Medicin"
+    },
+    "errorClearingHistory": "Kunne ikke rydde chat-historikken.",
+    "errorLoadingHistory": "Kunne ikke hente chat-historikken.",
+    "errorLoadingPreferences": "Kunne ikke indlæse chatpræferencer.",
+    "successClearingHistory": "Chat-historikken er ryddet",
+    "voice": {
+      "start": "Diktér besked",
+      "stop": "Stop diktering",
+      "cancel": "Annuller diktering",
+      "listening": "Lytter…",
+      "starting": "Starter…",
+      "processing": "Transskriberer…",
+      "unsupported": "Denne stemmetilstand understøttes ikke i denne browser. Vælg AI-transskription under Stemmeindstillinger, eller prøv en anden browser.",
+      "permission": "Giv adgang til mikrofonen i dine browserindstillinger for at diktere en besked.",
+      "tooLarge": "Optagelsen oversteg 10 MB. Prøv med en kortere besked.",
+      "noSpeech": "Ingen tale blev genkendt. Din kladde er uændret.",
+      "failed": "Stemmeinput mislykkedes. Din kladde er uændret. Kontrollér din forbindelse og dine stemmeindstillinger, og prøv igen."
+    },
+    "sparkyChat": {
+      "sparkyAICoach": "Sparky AI Coach",
+      "yourPersonalAINutritionAnd": "Din personlige AI-coach til kost og træning.",
+      "selectProvider": "Vælg udbyder",
+      "clearChatHistory": "Ryd chathistorik",
+      "expandChat": "Udvid chatten",
+      "minimizeChat": "Minimer chatten",
+      "closeChat": "Luk chatten"
+    },
+    "sparkyChatInterface": {
+      "chatError": "Chatfejl",
+      "failedToProcessMessagePlease": "Beskeden kunne ikke behandles. Kontrollér dine AI-tjenesteindstillinger."
+    }
+  },
+  "foodCsvImport": {
+    "title": "Import af fødevaredata",
+    "addRow": "Tilføj række",
+    "uploadCsv": "Upload CSV",
+    "downloadTemplate": "Download skabelon",
+    "clearData": "Ryd data",
+    "pastePlaceholder": "Eller indsæt CSV-indhold her...",
+    "recordsLoaded": "{{count}} poster er succesfuldt indlæst",
+    "actions": "Handlinger",
+    "booleanTrue": "Sandt",
+    "booleanFalse": "Falsk",
+    "deleteRow": "Slet række",
+    "importing": "Importering...",
+    "importData": "Import af data",
+    "importRecords_one": "Import {{count}} Post",
+    "importRecords_other": "Import {{count}} Poster",
+    "importErrorTitle": "Import Fejl",
+    "pasteFirst": "Indsæt venligst nogle CSV-data først.",
+    "invalidFormatTitle": "Ugyldig CSV Formateringsformat",
+    "headersMismatchText": "Sidehoveder matcher ikke påkrævet format. Brug skabelonen.",
+    "successTitle": "Succes",
+    "loadedRowsFromText": "Indlæst {{count}} rækker fra tekst.",
+    "emptyFile": "Den valgte fil er tom.",
+    "headersMismatchFile": "CSV-headerne matcher ikke det ønskede format eller rækkefølge. Download skabelonen.",
+    "noDataTitle": "Ingen data fundet",
+    "noDataText": "CSV-filen indeholder overskrifter, men ingen data rækker.",
+    "validationErrorTitle": "Valideringsfejl",
+    "nameRequired": "Feltet 'navn' må ikke være tomt.",
+    "missingDefaultValidationError": "Mindst én variant pr. fødevare skal være angivet som standardenhed.",
+    "filterMissingDefault": "Vis manglende standardenhed ({{count}})",
+    "showAllRows": "Vis alle rækker ({{count}})",
+    "overrideLabel": "Overskriv eksisterende fødevareoplysninger",
+    "overrideDescription": "Hvis der allerede findes en fødevare med samme navn og mærke, bliver næringsindholdet opdateret i stedet for, at importen mislykkes. Hvis du ikke markerer feltet, bliver dubletter sprunget over, og der vises en fejlmeddelelse."
+  },
+  "nutrition": {
+    "calories": "Kalorier",
+    "protein": "Protein",
+    "carbohydrates": "Kulhydrater",
+    "netCarbs": "Netto Kulhydrater"
+  },
+  "openFoodFactsContribution": {
+    "title": "Bidrag til Open Food Facts",
+    "unavailable": "Bidrag kræver din egen tilpassede madvare, en aktiveret serverindstilling og en tilgængelig Open Food Facts-konto.",
+    "introduction": "Din madvare er gemt lokalt. Vælg et billede, du har taget af dette produkt, og gennemgå derefter præcist, hvad der vil blive offentliggjort. Forberedelse eller annullering af en forhåndsvisning ændrer ikke Open Food Facts.",
+    "saveAndPreview": "Gem og forhåndsvis bidrag",
+    "photoLabel": "Dit eget produkt billede",
+    "photoHelp": "Brug et tydeligt billede af forsiden, næringsdeklarationen eller emballagen. Lokation og andre billedmetadata fjernes før offentliggørelse.",
+    "imageTypeLabel": "Billedindhold",
+    "nutritionPhoto": "Næringsdeklaration",
+    "frontPhoto": "Front af produkt",
+    "packagingPhoto": "Indpakning",
+    "imageError": "Vælg et tydeligt JPEG-, PNG- eller WebP-billede på under 20 MB, med mindst 640 pixels på den længste side og 160 på den korteste, og på højst 40 megapixel.",
+    "preview": "Forhåndsvis bidrag",
+    "preparing": "Forbereder forhåndsvisning…",
+    "previewError": "Kunne ikke forberede forhåndsvisning.",
+    "previewTitle": "Gennemgå dette nøjagtige bidrag",
+    "existingProduct": "Denne opdatering opdaterer et eksisterende offentligt produkt. Gennemgå dens aktuelle oplysninger før bekræftelse.",
+    "newProduct": "Dette bidrag opretter et offentligt produkt.",
+    "personalAccount": "Din personlige Open Food Facts-konto",
+    "globalAccount": "Den delte Open Food Facts-serverkonto",
+    "imageAlt": "Billede der offentliggøres",
+    "fieldsCaption": "Hvert felt, der vil blive offentliggjort",
+    "field": "Felt",
+    "value": "Nøjagtig værdi",
+    "dataConsent": "Jeg har indtastet disse data fra den fysiske emballage, tjekket de nøjagtige værdier ovenfor og accepterer at offentliggøre dem under ODbL- og Database Contents License.",
+    "imageConsent": "Jeg har taget dette billede, ejer rettighederne til at dele det og accepterer at offentliggøre det under CC BY-SA.",
+    "publish": "Offentliggør dette bidrag",
+    "publishing": "Offentliggør…",
+    "publishError": "Offentliggørelsen kunne ikke bekræftes. Tjek produktet, før du forbereder et nyt bidrag.",
+    "expired": "Forhåndsvisningen er udløbet. Anmod om en ny forhåndsvisning.",
+    "successTitle": "Bidrag offentliggjort",
+    "partialTitle": "Billede offentliggjort; produktdata ikke bekræftet"
+  },
+  "layout": {
+    "welcome": "Velkommen {{activeUserName}}",
+    "docs": "Dokumenter",
+    "translate": "Oversæt"
+  },
+  "workoutLaps": {
+    "title": "Træningsopdeling Intervaller & Omgange",
+    "lapsCount": "{{count}} Omgange",
+    "lap": "Omgang",
+    "distance": "Afstand",
+    "time": "Tid",
+    "pace": "Tempo (/{{unit}})",
+    "avgMaxHr": "Gns. / maks. puls",
+    "resp": "Vejrtrækning (åndedrag/min.)",
+    "cadence": "Kadence",
+    "power": "Effekt"
+  },
+  "dailyHealthMetrics": {
+    "title": "Daglig sundhedsoversigt fra aktivitetsure",
+    "bodyBattery": "Kropsbatteri",
+    "peak": "Højeste værdi",
+    "low": "Laveste værdi: {{val}}",
+    "avgStress": "Gennemsnitligt stressniveau",
+    "max": "Maks.: {{val}}",
+    "restingHr": "Hvilepuls",
+    "recovery": "Restitution: {{val}}",
+    "vo2Max": "VO₂-maks.",
+    "fitnessAge": "Konditionsalder: {{val}}",
+    "readiness": "Træningsparathed",
+    "recHours": "Anbefalet: {{val}}",
+    "trainingLoad": "Træningsbelastning",
+    "empty": "Ingen data fra aktivitetsur synkroniseret for denne dag.",
+    "skinTemp": "Hudtemperatur"
+  },
+  "foods": {
+    "providerVerified": "Verificeret fødevare",
+    "removeNutrient": "Fjern {{nutrient}}",
+    "aliasChipInput": {
+      "remove": "Fjern {{alias}}"
+    },
+    "customNutrientDialog": {
+      "nutrientNameAndUnitAre": "Næringsstoffets navn og enhed skal angives.",
+      "customNutrientCreated": "Brugerdefineret næringsstof oprettet",
+      "failedToCreateCustomNutrient": "Det brugerdefinerede næringsstof kunne ikke oprettes. Prøv igen.",
+      "addCustomNutrient": "Tilføj brugerdefineret næringsstof",
+      "setTheDisplayUnitAnd": "Angiv visningsenheden og de navne (aliaser), som udbyderne bruger, og som skal knyttes til dette næringsstof ved import.",
+      "nutrientName": "Næringsstoffets navn",
+      "eGMagnesium": "f.eks. magnesium",
+      "unit": "Enhed",
+      "eGMgGIU": "f.eks. mg, µg, IE",
+      "providerAliases": "Udbyderaliaser",
+      "typeANamePressEnter": "Indtast et navn, og tryk på Enter",
+      "adding": "Tilføjer…",
+      "nutrientAdded": "\"{{name}}\" blev tilføjet."
+    },
+    "deleteFoodDialog": {
+      "view": "Vis",
+      "otherUser": "Anden bruger"
+    },
+    "mealUnitSelector": {
+      "selectTheQuantityForThis": "Vælg mængden af dette måltid i din madplan.",
+      "quantity": "Mængde",
+      "unit": "Enhed",
+      "nutritionFor": "Næringsindhold for {{quantity}} {{displayUnit}}:",
+      "updateMeal": "Opdater måltid",
+      "addToMealPlan": "Tilføj til madplan",
+      "gProtein2": "{{protein}}g protein",
+      "gCarbs2": "{{carbs}}g kulhydrater",
+      "gFat2": "{{fat}}g fedt",
+      "editMeal": "Rediger {{name}}",
+      "addMealToPlan": "Tilføj {{name}} til madplan",
+      "editQuantityFor": "Rediger mængden af {{name}}."
+    }
+  }
+}
