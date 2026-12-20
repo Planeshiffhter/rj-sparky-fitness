@@ -254,3 +254,121 @@ These tables store global configuration settings, lookup values, and reference m
 | `medication_types`          | Medication categories lookup (GLP-1, Insulin, ADHD, etc.)                                                                                        | Admin-Only                   | Authenticated Users |
 | `medication_route_types`    | Medication administration route lookup (Subcutaneous, Oral)                                                                                      | Admin-Only                   | Authenticated Users |
 | `medication_schedule_types` | Medication scheduling frequencies lookup (Daily, Weekly)                                                                                         | Admin-Only                   | Authenticated Users |
+
+## R14 Batch 1 Production Tables (Strict Tenant Isolation)
+
+| Table Name                     | Description                                                               | Write (insert/update/delete) | Read (select)     |
+| :----------------------------- | :------------------------------------------------------------------------ | :--------------------------- | :---------------- |
+| `r14_f01_nutrition_logs`       | AI macro and barcode nutrition log entries scoped by `tenant_id`          | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f01_usage_ledger`         | Immutable AI macro extraction token usage ledger scoped by `tenant_id`    | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f02_workout_plans`        | Progressive overload workout plans scoped by `tenant_id`                  | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f02_plan_exercises`       | Normalized exercises and DAG dependency links within workout plans        | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f03_wearable_sync_jobs`   | Apple Health, Garmin, and wearable sync job records scoped by `tenant_id` | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f04_biometric_readiness`  | HRV, sleep, and biometric recovery readiness scores scoped by `tenant_id` | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f05_coach_client_portals` | Coach-client training portals scoped by `tenant_id`                       | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f05_portal_policies`      | Coach-client portal RBAC/ReBAC policy assignments                         | Tenant Owner Only            | Tenant Owner Only |
+
+## R14 Batch 2 Production Tables (Strict Tenant Isolation)
+
+| Table Name                     | Description                                                                  | Write (insert/update/delete) | Read (select)     |
+| :----------------------------- | :--------------------------------------------------------------------------- | :--------------------------- | :---------------- |
+| `r14_f06_habit_streaks`        | Habit streaks and adaptive coaching RRF scores scoped by `tenant_id`         | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f07_offline_workout_sync` | Offline-first mobile workout durable sync queue scoped by `tenant_id`        | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f08_zk_health_vault`      | Zero-knowledge AES-256-GCM sealed health vault entries scoped by `tenant_id` | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f09_rebac_policies`       | R22 Authzed ReBAC relationship tuples scoped by `tenant_id`                  | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f10_ai_routing_traces`    | R38 unified AI router & DLP-redacted routing traces scoped by `tenant_id`    | Tenant Owner Only            | Tenant Owner Only |
+
+## R14 Batch 3 Production Tables (Strict Tenant Isolation)
+
+| Table Name                        | Description                                                                | Write (insert/update/delete) | Read (select)     |
+| :-------------------------------- | :------------------------------------------------------------------------- | :--------------------------- | :---------------- |
+| `r14_f11_telemetry_slo_windows`   | R07 adaptive tail-sampled telemetry SLO windows scoped by `tenant_id`      | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f12_mcp_tool_invocations`    | Typed MCP tool invocations and HITL approval records scoped by `tenant_id` | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f13_cloudevents_outbox`      | R03 CloudEvents 1.0 durable transactional outbox scoped by `tenant_id`     | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f14_search_sync_checkpoints` | R24 hybrid lexical-vector search sync checkpoints scoped by `tenant_id`    | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f15_ci_quality_snapshots`    | Automated contract, load & regression CI snapshots scoped by `tenant_id`   | Tenant Owner Only            | Tenant Owner Only |
+
+## R14 Batch 4 Production Tables (Strict Tenant Isolation)
+
+| Table Name                          | Description                                                                    | Write (insert/update/delete) | Read (select)     |
+| :---------------------------------- | :----------------------------------------------------------------------------- | :--------------------------- | :---------------- |
+| `r14_f16_api_key_grants`            | Frozen v1.0 OpenAPI/gRPC & typed SDK API key grants scoped by `tenant_id`      | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f17_storage_partition_catalog` | Tenant-hash + time-range storage partition catalog scoped by `tenant_id`       | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f18_security_audit_ledger`     | R08 zero-knowledge AES-256-GCM hash-chained audit ledger scoped by `tenant_id` | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f19_onboarding_progress`       | Zero-friction importer & template onboarding progress scoped by `tenant_id`    | Tenant Owner Only            | Tenant Owner Only |
+| `r14_f20_billing_entitlements`      | Stripe usage metering & self-serve billing entitlements scoped by `tenant_id`  | Tenant Owner Only            | Tenant Owner Only |
+
+## R14 Batch 5 Production Tables (Strict Tenant Isolation)
+
+| Table Name                                     | Description                                                                                           | Write (insert/update/delete) | Read (select)     |
+| :--------------------------------------------- | :---------------------------------------------------------------------------------------------------- | :--------------------------- | :---------------- |
+| `rj_sparky_fitness_perf_benchmark_runs_f21`    | Edge caching, singleflight coalescing & P95 latency benchmarks scoped by `tenant_id`                  | Tenant Owner Only            | Tenant Owner Only |
+| `rj_sparky_fitness_collab_crdt_snapshots_f22`  | R11 CRDT multiplayer co-editing state-vector snapshots & presence scoped by `tenant_id`               | Tenant Owner Only            | Tenant Owner Only |
+| `rj_sparky_fitness_report_schedules_f23`       | R37 embedded analytics & executive dashboard schedules with hashed embed tokens scoped by `tenant_id` | Tenant Owner Only            | Tenant Owner Only |
+| `rj_sparky_fitness_document_export_jobs_f24`   | R01 deterministic PDF/A branded report export jobs & SHA-256 artifact manifests scoped by `tenant_id` | Tenant Owner Only            | Tenant Owner Only |
+| `rj_sparky_fitness_experiment_assignments_f25` | R16 feature flags & deterministic sticky-bucket experiment assignments scoped by `tenant_id`          | Tenant Owner Only            | Tenant Owner Only |
+
+## R14 Batch 6 Production Tables (Strict Tenant Isolation)
+
+| Table Name                                   | Description                                                                                | Write (insert/update/delete) | Read (select)     |
+| :------------------------------------------- | :----------------------------------------------------------------------------------------- | :--------------------------- | :---------------- |
+| `rj_sparky_fitness_comms_delivery_log_f26`   | R25 branded email edge & inbound reply DKIM/MTA-STS delivery log scoped by `tenant_id`     | Tenant Owner Only            | Tenant Owner Only |
+| `rj_sparky_fitness_enterprise_scim_sync_f27` | SAML/OIDC SSO, SCIM-to-ReBAC sync & hash-chained immutable audit log scoped by `tenant_id` | Tenant Owner Only            | Tenant Owner Only |
+| `rj_sparky_fitness_graph_sync_entities_f28`  | R42 LightRAG multi-hop knowledge graph entities & acyclic edges scoped by `tenant_id`      | Tenant Owner Only            | Tenant Owner Only |
+| `rj_sparky_fitness_audio_media_sessions_f29` | R02 multilingual TTS & R10 voice command streaming audio sessions scoped by `tenant_id`    | Tenant Owner Only            | Tenant Owner Only |
+| `rj_sparky_fitness_ocr_extraction_jobs_f30`  | R34 neural OCR & R43 confidence-routed attachment ingestion jobs scoped by `tenant_id`     | Tenant Owner Only            | Tenant Owner Only |
+
+## R14 Batch 7 Production Tables (Strict Tenant Isolation)
+
+| Table Name                                            | Description                                                                                                            | Write (insert/update/delete)                       | Read (select)     |
+| :---------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- | :---------------- |
+| `rj_sparky_fitness_deployment_release_meta_f31`       | Air-gapped sovereign Docker/Helm release metadata & SHA-256 bundle digests scoped by `tenant_id`                       | Tenant Owner Only                                  | Tenant Owner Only |
+| `rj_sparky_fitness_installed_extensions_f32`          | Sandboxed plugin & marketplace hook capability manifests scoped by `tenant_id`                                         | Tenant Owner Only                                  | Tenant Owner Only |
+| `rj_sparky_fitness_i18n_override_bundles_f33`         | Full i18n, RTL & regional compliance ICU override bundles scoped by `tenant_id`                                        | Tenant Owner Only                                  | Tenant Owner Only |
+| `rj_sparky_fitness_mobile_sync_cursors_f34`           | Offline-first PWA IndexedDB/OPFS sync cursors & hashed push endpoints scoped by `tenant_id`                            | Tenant Owner Only                                  | Tenant Owner Only |
+| `rj_sparky_fitness_autonomous_agent_runs_f35`         | Self-optimizing autonomous domain agent v2 bounded ReAct DAG runs scoped by `tenant_id`                                | Tenant Owner Only                                  | Tenant Owner Only |
+| `rj_sparky_fitness_regional_shard_directory_f36`      | R14-F36 active-active multi-region shard directory & Geo-DNS routing metadata                                          | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_ecosystem_federation_links_f37`    | R14-F37 cross-org federated sharing links & signed capability handshakes                                               | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_standalone_web_profiles_f38`       | R14-F38 standalone web workspace shell profiles & SSO/WCAG readiness                                                   | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_desktop_sync_sessions_f39`         | R14-F39 native desktop SQLCipher delta sync sessions (hashed device fingerprint)                                       | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_platform_integration_bindings_f40` | R14-F40 P7 platform SDK integration bindings & acyclic workflow contracts                                              | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_kalman_tdee_estimates_f41`         | R14-F41 Kalman adaptive TDEE estimates & weight/intake interpolation state                                             | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_wearable_hub_syncs_f42`            | R14-F42 multi-wearable hub sync logs (hashed OAuth token, signed webhook HMAC)                                         | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_readiness_strain_scores_f43`       | R14-F43 hardware-agnostic readiness & strain scores (non-medical wellness)                                             | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_barcode_label_scans_f44`           | R14-F44 zero-paywall barcode & R34 label OCR food scan records                                                         | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_multimodal_meal_logs_f45`          | R14-F45 multimodal plate photo & R10 voice meal logs (ephemeral media purged)                                          | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_grocery_meal_plans_f46`            | R14-F46 smart grocery & budget meal plans (zero-PII prefs, hard allergen filter)                                       | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_hypertrophy_deload_plans_f47`      | R14-F47 adaptive hypertrophy & auto-deload progression plans                                                           | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_endurance_race_models_f48`         | R14-F48 endurance Banister TRIMP/CTL/ATL race models (GPS privacy zone enforced)                                       | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_trainer_coach_rosters_f49`         | R14-F49 multi-tenant trainer/coach client rosters (R22 consent ACL, hashed invite token)                               | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_corporate_challenges_f50`          | R14-F50 corporate wellness challenge leaderboards (k-anonymity >= 10, wearable anti-cheat)                             | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_hr_wellness_roi_f51`               | R14-F51 HR wellness ROI & burnout analytics (k-anonymity >= 10, zero individual PII)                                   | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_cycle_synced_plans_f52`            | R14-F52 cycle-synced training plans (R08 client-only AES-256-GCM E2EE ciphertext)                                      | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_healthspan_scores_f53`             | R14-F53 healthspan & biological pace-of-aging scores (non-diagnostic, cited formula)                                   | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_fhir_r4_exports_f54`               | R14-F54 opt-in read-only HL7 FHIR R4 export bundles to R39 (consent + HMAC signed)                                     | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_offline_sqlite_syncs_f55`          | R14-F55 offline-first PWA & local SQLite CRDT delta syncs (encrypted cache + HMAC)                                     | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_cgm_biomarker_overlays_f56`        | R14-F56 CGM & blood biomarker wellness overlays (R08 E2EE, non-medical guardrail)                                      | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_voice_gym_sessions_f57`            | R14-F57 real-time R02/R10 voice gym coach logs (ephemeral audio purged, VAD filtered)                                  | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_barbell_form_sessions_f58`         | R14-F58 on-device CV barbell velocity & form kinematics (zero cloud video upload)                                      | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_cbt_habit_loops_f59`               | R14-F59 behavioral CBT & habit-loop micro-coach (R08 encrypted journal + R03 nudges)                                   | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_family_pod_plans_f60`              | R14-F60 family & accountability pod plans (R22 hide-weight per-metric ACL, 4-seat cap)                                 | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_client_progress_packs_f61`         | R14-F61 automated branded client progress PDF packs (R22 coach-scoped token, R01 deterministic templates, HMAC-SHA256) | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_hris_sso_provisioning_f62`         | R14-F62 HRIS & SSO auto-provisioning (SCIM 2.0/OIDC, Workday/Okta/BambooHR, zero-PII sync, HMAC-SHA256)                | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_wellness_stipend_ledger_f63`       | R14-F63 wellness stipend & incentive marketplace ledger (wearable-verified, fraud-checked, 5% GMV take-rate)           | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_pt_webrtc_sessions_f64`            | R14-F64 live video PT check-ins via R27 WebRTC (E2EE consent gate, audio-first fallback <250kbps)                      | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_circadian_sleep_plans_f65`         | R14-F65 sleep debt, circadian & jet-lag optimizer (local telemetry only, trend-over-absolute scoring)                  | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_fit_wrapped_reels_f66`             | R14-F66 R09 automated monthly Fit Wrapped 9:16 reels (opt-in anonymized share, HMAC-SHA256)                            | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_regional_cuisine_graph_f67`        | R14-F67 regional cuisine & street-food nutrition graph (community-verified, confidence bands)                          | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_menu_macro_recs_f68`               | R14-F68 restaurant menu photo macro recommender (ephemeral image purge, R34/R42 fallback)                              | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_glp1_protein_guard_f69`            | R14-F69 GLP-1 muscle-preservation & protein guard (strict non-Rx wellness boundary, HMAC-SHA256)                       | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_injury_substitutions_f70`          | R14-F70 injury-aware workout auto-substitution (non-diagnostic guard, severe-pain doctor referral)                     | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_sovereign_packs_f71`               | R14-F71 self-hosted Docker/Helm sovereign pack (air-gapped verified, optional Ollama, HMAC-SHA256)                     | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_retention_experiments_f72`         | R14-F72 R16 behavioral & retention experiment lab (anonymized cohorts, global daily frequency cap <=3)                 | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_coach_marketplace_f73`             | R14-F73 coach marketplace & verified program store (R19 cert gate, >=4.0 rating, 15% take-rate, HMAC)                  | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_wellness_mcp_grants_f74`           | R14-F74 MCP server for personal wellness agents (R22 granular OAuth scopes, R38 schema guard, HMAC)                    | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_hydration_sweat_models_f75`        | R14-F75 hydration, electrolytes & sweat-rate modeler (coarse weather loc only, weigh-in calibrated)                    | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_whitelabel_gyms_f76`               | R14-F76 multi-brand white-label gym & studio app (R22 tenant-isolated, custom domain HMAC-SHA256)                      | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_population_benchmarks_f77`         | R14-F77 anonymized population wellness benchmark API (strict epsilon-DP <=1.0, opt-in consent, HMAC)                   | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_ergonomic_microbreaks_f78`         | R14-F78 adaptive ergonomic & desk-worker micro-breaks (local-only idle detection, calendar quiet hrs)                  | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_openweight_economics_f79`          | R14-F79 open-weight AI model research & unit economics (quarantined license block, Qwen3Guard, <=$0.06/user)           | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |
+| `rj_sparky_fitness_autonomous_nl_exec_f80`            | R14-F80 autonomous natural-language AI execution (R38 private-model routing, R03 durable cron, HMAC)                   | Owner only (`tenant_id = authenticated_user_id()`) | Owner only        |

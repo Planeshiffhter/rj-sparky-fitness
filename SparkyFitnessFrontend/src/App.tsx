@@ -99,6 +99,54 @@ const GoalsSettings = lazyWithChunkRecovery(
 const Settings = lazyWithChunkRecovery(
   () => import('./pages/Settings/SettingsPage')
 );
+const Batch1ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch1ProdWorkbenchPage')
+);
+const Batch2ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch2ProdWorkbenchPage')
+);
+const Batch3ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch3ProdWorkbenchPage')
+);
+const Batch4ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch4ProdWorkbenchPage')
+);
+const Batch5ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch5ProdWorkbenchPage')
+);
+const Batch6ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch6ProdWorkbenchPage')
+);
+const Batch7ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch7ProdWorkbenchPage')
+);
+const Batch8ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch8ProdWorkbenchPage')
+);
+const Batch9ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch9ProdWorkbenchPage')
+);
+const Batch10ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch10ProdWorkbenchPage')
+);
+const Batch11ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch11ProdWorkbenchPage')
+);
+const Batch12ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch12ProdWorkbenchPage')
+);
+const Batch13ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch13ProdWorkbenchPage')
+);
+const Batch14ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch14ProdWorkbenchPage')
+);
+const Batch15ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch15ProdWorkbenchPage')
+);
+const Batch16ProdWorkbenchPage = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/Batch16ProdWorkbenchPage')
+);
 const AdminPage = lazyWithChunkRecovery(() => import('./pages/Admin/Admin'));
 const UserManagement = lazyWithChunkRecovery(
   () => import('@/pages/Admin/UserManagement')
@@ -525,6 +573,86 @@ const router = createBrowserRouter([
           {
             path: 'settings',
             Component: Settings,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-1',
+            Component: Batch1ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-2',
+            Component: Batch2ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-3',
+            Component: Batch3ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-4',
+            Component: Batch4ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-5',
+            Component: Batch5ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-6',
+            Component: Batch6ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-7',
+            Component: Batch7ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-8',
+            Component: Batch8ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-9',
+            Component: Batch9ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-10',
+            Component: Batch10ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-11',
+            Component: Batch11ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-12',
+            Component: Batch12ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-13',
+            Component: Batch13ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-14',
+            Component: Batch14ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-15',
+            Component: Batch15ProdWorkbenchPage,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
+            path: 'prod/batch-16',
+            Component: Batch16ProdWorkbenchPage,
             ErrorBoundary: RouteErrorBoundary,
           },
           {

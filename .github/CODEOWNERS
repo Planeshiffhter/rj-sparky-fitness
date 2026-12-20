@@ -41,3 +41,12 @@
 # ---------------------------------------------------------------------------
 
 /SparkyFitnessZeppAuth/          @CodeWithCJ
+
+# Phase 0 Engineering Standards, CI Gate & Centralized Auth Guard
+/.github/workflows/ @Planeshiffhter
+/scripts/ci/ @Planeshiffhter
+/ci/ @Planeshiffhter
+/docs/engineering/ @Planeshiffhter
+/SparkyFitnessServer/middleware/prodAuthGuard.ts @Planeshiffhter
+/AGENTS.md @Planeshiffhter
+/CONTRIBUTING.md @Planeshiffhter

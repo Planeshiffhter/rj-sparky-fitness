@@ -1,0 +1,517 @@
+import React, { useState } from 'react';
+import {
+  type FeatureTabId,
+  useBatch1ProdWorkbench,
+} from '@/hooks/Prod/useBatch1ProdWorkbench';
+
+const FEATURE_TABS: ReadonlyArray<{
+  id: FeatureTabId;
+  label: string;
+  code: string;
+}> = [
+  { id: 'f01', code: 'R14-F01', label: 'Nutrition Logger' },
+  { id: 'f02', code: 'R14-F02', label: 'Workout Planner' },
+  { id: 'f03', code: 'R14-F03', label: 'Wearable Sync' },
+  { id: 'f04', code: 'R14-F04', label: 'Biometric Readiness' },
+  { id: 'f05', code: 'R14-F05', label: 'Coach Portals' },
+];
+
+export const Batch1ProdWorkbenchPage: React.FC = () => {
+  const {
+    activeTab,
+    loading,
+    errorMessage,
+    successMessage,
+    health,
+    nutritionLogs,
+    workoutPlans,
+    wearableJobs,
+    biometricRecords,
+    coachPortals,
+    selectTab,
+    refresh,
+    addNutrition,
+    bumpNutritionCalories,
+    removeNutrition,
+    addPlan,
+    togglePlanStatus,
+    removePlan,
+    addWearableJob,
+    completeWearableJob,
+    removeWearableJob,
+    addBiometric,
+    bumpBiometricHrv,
+    removeBiometric,
+    addPortal,
+    togglePortalArchive,
+    removePortal,
+  } = useBatch1ProdWorkbench();
+
+  const [foodName, setFoodName] = useState<string>('');
+  const [calories, setCalories] = useState<string>('420');
+  const [planName, setPlanName] = useState<string>('');
+  const [planGoal, setPlanGoal] = useState<string>('hypertrophy');
+  const [wearableProvider, setWearableProvider] = useState<string>('garmin');
+  const [wearableSyncType, setWearableSyncType] =
+    useState<string>('incremental');
+  const [recordedDate, setRecordedDate] = useState<string>('2026-12-19');
+  const [hrvMs, setHrvMs] = useState<string>('68');
+  const [portalName, setPortalName] = useState<string>('');
+  const [clientUserId, setClientUserId] = useState<string>(
+    '00000000-0000-4000-8000-000000000002'
+  );
+
+  const healthLabel = health
+    ? health.degraded || health.status === 'degraded'
+      ? 'Degraded'
+      : 'Healthy'
+    : 'Unknown';
+
+  return (
+    <main
+      className="mx-auto max-w-5xl p-6 space-y-6"
+      aria-label="Production Batch 1 Workbench"
+    >
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+        <div>
+          <h1 className="text-2xl font-semibold">
+            SparkyFitness Production Suite (Batch 1)
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Live authenticated CRUD controls for R14-F01 through R14-F05
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span
+            data-testid="health-badge"
+            className="rounded-full border px-3 py-1 text-xs font-medium"
+          >
+            Status: {healthLabel}
+          </span>
+          <button
+            type="button"
+            onClick={refresh}
+            className="rounded border px-3 py-1 text-sm"
+          >
+            Refresh
+          </button>
+        </div>
+      </header>
+
+      <nav
+        role="tablist"
+        aria-label="Batch 1 Features"
+        className="flex flex-wrap gap-2"
+      >
+        {FEATURE_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            role="tab"
+            type="button"
+            aria-selected={activeTab === tab.id}
+            onClick={() => selectTab(tab.id)}
+            className={`rounded px-3 py-2 text-sm font-medium border ${
+              activeTab === tab.id ? 'bg-primary text-primary-foreground' : ''
+            }`}
+          >
+            {tab.code}: {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded border border-red-500 p-3 text-sm text-red-700"
+        >
+          {errorMessage}
+        </div>
+      )}
+
+      {successMessage && (
+        <div
+          role="status"
+          className="rounded border border-green-500 p-3 text-sm text-green-700"
+        >
+          {successMessage}
+        </div>
+      )}
+
+      {loading && (
+        <p role="status" aria-live="polite" className="text-sm">
+          Loading records...
+        </p>
+      )}
+
+      {activeTab === 'f01' && (
+        <section aria-label="Nutrition Logger Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!foodName.trim()) return;
+              void addNutrition(foodName.trim(), Number(calories) || 0).then(
+                (ok) => {
+                  if (ok) setFoodName('');
+                }
+              );
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              aria-label="Food name"
+              placeholder="Food name"
+              value={foodName}
+              onChange={(e) => setFoodName(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <input
+              aria-label="Calories"
+              type="number"
+              value={calories}
+              onChange={(e) => setCalories(e.target.value)}
+              className="w-28 rounded border px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Add Nutrition Log
+            </button>
+          </form>
+
+          {nutritionLogs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No nutrition logs recorded yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {nutritionLogs.map((log) => (
+                <li
+                  key={log.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>{log.food_name}</strong> — {String(log.calories)}{' '}
+                    kcal (v
+                    {String(log.version)})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void bumpNutritionCalories(log)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      +50 kcal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removeNutrition(log.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'f02' && (
+        <section aria-label="Workout Planner Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!planName.trim()) return;
+              void addPlan(planName.trim(), planGoal.trim() || 'strength').then(
+                (ok) => {
+                  if (ok) setPlanName('');
+                }
+              );
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              aria-label="Workout plan name"
+              placeholder="Workout plan name"
+              value={planName}
+              onChange={(e) => setPlanName(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <input
+              aria-label="Training goal"
+              placeholder="Goal"
+              value={planGoal}
+              onChange={(e) => setPlanGoal(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Create Plan
+            </button>
+          </form>
+
+          {workoutPlans.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No workout plans created yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {workoutPlans.map((plan) => (
+                <li
+                  key={plan.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>{plan.name}</strong> ({plan.status}, v
+                    {String(plan.version)})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void togglePlanStatus(plan)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Toggle Status
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removePlan(plan.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'f03' && (
+        <section aria-label="Wearable Sync Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addWearableJob(wearableProvider, wearableSyncType);
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <select
+              aria-label="Wearable provider"
+              value={wearableProvider}
+              onChange={(e) => setWearableProvider(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            >
+              <option value="garmin">Garmin</option>
+              <option value="apple_health">Apple Health</option>
+              <option value="whoop">WHOOP</option>
+            </select>
+            <select
+              aria-label="Sync type"
+              value={wearableSyncType}
+              onChange={(e) => setWearableSyncType(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            >
+              <option value="incremental">Incremental</option>
+              <option value="full">Full Backfill</option>
+            </select>
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Trigger Sync Job
+            </button>
+          </form>
+
+          {wearableJobs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No wearable sync jobs yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {wearableJobs.map((job) => (
+                <li
+                  key={job.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>{job.provider}</strong> ({job.sync_type}) —{' '}
+                    {job.status} (v
+                    {String(job.version)})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void completeWearableJob(job)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Mark Completed
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removeWearableJob(job.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'f04' && (
+        <section aria-label="Biometric Readiness Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addBiometric(recordedDate, Number(hrvMs) || 60);
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              aria-label="Recorded date"
+              type="date"
+              value={recordedDate}
+              onChange={(e) => setRecordedDate(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <input
+              aria-label="HRV milliseconds"
+              type="number"
+              value={hrvMs}
+              onChange={(e) => setHrvMs(e.target.value)}
+              className="w-28 rounded border px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Log Biometric Readiness
+            </button>
+          </form>
+
+          {biometricRecords.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No biometric readiness entries yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {biometricRecords.map((rec) => (
+                <li
+                  key={rec.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>{rec.recorded_date}</strong> — HRV{' '}
+                    {String(rec.hrv_ms)} ms, Score {String(rec.readiness_score)}{' '}
+                    (v{String(rec.version)})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void bumpBiometricHrv(rec)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      +5 ms HRV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removeBiometric(rec.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'f05' && (
+        <section aria-label="Coach Portals Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!portalName.trim()) return;
+              void addPortal(portalName.trim(), clientUserId.trim()).then(
+                (ok) => {
+                  if (ok) setPortalName('');
+                }
+              );
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              aria-label="Portal name"
+              placeholder="Portal name"
+              value={portalName}
+              onChange={(e) => setPortalName(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <input
+              aria-label="Client user ID"
+              placeholder="Client UUID"
+              value={clientUserId}
+              onChange={(e) => setClientUserId(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Create Portal
+            </button>
+          </form>
+
+          {coachPortals.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No coach portals configured yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {coachPortals.map((portal) => (
+                <li
+                  key={portal.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>{portal.portal_name}</strong> ({portal.status}, v
+                    {String(portal.version)})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void togglePortalArchive(portal)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Toggle Archive
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removePortal(portal.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </main>
+  );
+};
+
+export default Batch1ProdWorkbenchPage;

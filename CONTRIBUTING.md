@@ -49,3 +49,8 @@ Your PR will be automatically checked by our GitHub Actions workflow:
 **Important**: Do not remove checkboxes from the PR template. The validation workflow checks for their presence and will fail if required checkboxes are missing or unchecked.
 
 Thanks for contributing!
+
+## Exact 100% Production Verification & CI Gate Standards
+- Follow `docs/engineering/verification.md`, `docs/engineering/incidents.md`, and `docs/engineering/controls.md`.
+- All production routes must use live PostgreSQL `pg` repositories (zero volatile in-memory `Map` adapters), real `node:crypto` primitives, and `SparkyFitnessServer/middleware/prodAuthGuard.ts`.
+- Never write `Closes #1`, `Fixes #1`, `Closes #2`, or `Fixes #2` on master tracker issues; always use `Part of #1 (<FEATURE_IDs>)` or `Part of #2 (<FEATURE_IDs>)`.

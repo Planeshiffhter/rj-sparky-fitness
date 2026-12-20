@@ -157,7 +157,45 @@ BEGIN
     'challenge_activity_cards',
     'challenge_results',
     'challenge_rule_changes',
-    'challenge_score_queue'
+    'challenge_score_queue',
+    'r14_f01_nutrition_logs',
+    'r14_f01_usage_ledger',
+    'r14_f02_workout_plans',
+    'r14_f02_plan_exercises',
+    'r14_f03_wearable_sync_jobs',
+    'r14_f04_biometric_readiness',
+    'r14_f05_coach_client_portals',
+    'r14_f05_portal_policies',
+    'r14_f06_habit_streaks',
+    'r14_f07_offline_workout_sync',
+    'r14_f08_zk_health_vault',
+    'r14_f09_rebac_policies',
+    'r14_f10_ai_routing_traces',
+    'r14_f11_telemetry_slo_windows',
+    'r14_f12_mcp_tool_invocations',
+    'r14_f13_cloudevents_outbox',
+    'r14_f14_search_sync_checkpoints',
+    'r14_f15_ci_quality_snapshots',
+    'r14_f16_api_key_grants',
+    'r14_f17_storage_partition_catalog',
+    'r14_f18_security_audit_ledger',
+    'r14_f19_onboarding_progress',
+    'r14_f20_billing_entitlements',
+    'rj_sparky_fitness_perf_benchmark_runs_f21',
+    'rj_sparky_fitness_collab_crdt_snapshots_f22',
+    'rj_sparky_fitness_report_schedules_f23',
+    'rj_sparky_fitness_document_export_jobs_f24',
+    'rj_sparky_fitness_experiment_assignments_f25',
+    'rj_sparky_fitness_comms_delivery_log_f26',
+    'rj_sparky_fitness_enterprise_scim_sync_f27',
+    'rj_sparky_fitness_graph_sync_entities_f28',
+    'rj_sparky_fitness_audio_media_sessions_f29',
+    'rj_sparky_fitness_ocr_extraction_jobs_f30',
+    'rj_sparky_fitness_deployment_release_meta_f31',
+    'rj_sparky_fitness_installed_extensions_f32',
+    'rj_sparky_fitness_i18n_override_bundles_f33',
+    'rj_sparky_fitness_mobile_sync_cursors_f34',
+    'rj_sparky_fitness_autonomous_agent_runs_f35'
   ]::text[])
   LOOP
     EXECUTE 'ALTER TABLE public.' || quote_ident(table_name) || ' ENABLE ROW LEVEL SECURITY;';
@@ -1239,3 +1277,201 @@ CREATE POLICY select_policy ON public.challenge_rule_changes FOR SELECT TO PUBLI
 USING (is_challenge_member(challenge_id));
 -- The score queue is internal to the score job (and its trigger).
 CREATE POLICY deny_all_policy ON public.challenge_score_queue FOR ALL TO PUBLIC USING (false) WITH CHECK (false);
+
+-- R14 Batch 1 Production Tables (R14-F01..R14-F05): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.r14_f01_nutrition_logs FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f01_usage_ledger FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f02_workout_plans FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f02_plan_exercises FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f03_wearable_sync_jobs FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f04_biometric_readiness FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f05_coach_client_portals FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f05_portal_policies FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 2 Production Tables (R14-F06..R14-F10): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.r14_f06_habit_streaks FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f07_offline_workout_sync FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f08_zk_health_vault FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f09_rebac_policies FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f10_ai_routing_traces FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 3 Production Tables (R14-F11..R14-F15): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.r14_f11_telemetry_slo_windows FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f12_mcp_tool_invocations FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f13_cloudevents_outbox FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f14_search_sync_checkpoints FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f15_ci_quality_snapshots FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 4 Production Tables (R14-F16..R14-F20): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.r14_f16_api_key_grants FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f17_storage_partition_catalog FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f18_security_audit_ledger FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f19_onboarding_progress FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.r14_f20_billing_entitlements FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 5 Production Tables (R14-F21..R14-F25): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_perf_benchmark_runs_f21 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_collab_crdt_snapshots_f22 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_report_schedules_f23 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_document_export_jobs_f24 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_experiment_assignments_f25 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 6 Production Tables (R14-F26..R14-F30): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_comms_delivery_log_f26 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_enterprise_scim_sync_f27 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_graph_sync_entities_f28 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_audio_media_sessions_f29 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_ocr_extraction_jobs_f30 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 7 Production Tables (R14-F31..R14-F35): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_deployment_release_meta_f31 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_installed_extensions_f32 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_i18n_override_bundles_f33 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_mobile_sync_cursors_f34 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_autonomous_agent_runs_f35 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 8 Production Tables (R14-F36..R14-F40): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_regional_shard_directory_f36 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_ecosystem_federation_links_f37 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_standalone_web_profiles_f38 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_desktop_sync_sessions_f39 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_platform_integration_bindings_f40 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 9 Production Tables (R14-F41..R14-F45): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_kalman_tdee_estimates_f41 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_wearable_hub_syncs_f42 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_readiness_strain_scores_f43 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_barcode_label_scans_f44 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_multimodal_meal_logs_f45 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 10 Production Tables (R14-F46..R14-F50): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_grocery_meal_plans_f46 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_hypertrophy_deload_plans_f47 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_endurance_race_models_f48 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_trainer_coach_rosters_f49 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_corporate_challenges_f50 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 11 Production Tables (R14-F51..R14-F55): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_hr_wellness_roi_f51 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_cycle_synced_plans_f52 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_healthspan_scores_f53 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_fhir_r4_exports_f54 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_offline_sqlite_syncs_f55 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 12 Production Tables (R14-F56..R14-F60): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_cgm_biomarker_overlays_f56 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_voice_gym_sessions_f57 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_barbell_form_sessions_f58 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_cbt_habit_loops_f59 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_family_pod_plans_f60 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 13 Production Tables (R14-F61..R14-F65): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_client_progress_packs_f61 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_hris_sso_provisioning_f62 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_wellness_stipend_ledger_f63 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_pt_webrtc_sessions_f64 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_circadian_sleep_plans_f65 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 14 Production Tables (R14-F66..R14-F70): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_fit_wrapped_reels_f66 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_regional_cuisine_graph_f67 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_menu_macro_recs_f68 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_glp1_protein_guard_f69 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_injury_substitutions_f70 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 15 Production Tables (R14-F71..R14-F75): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_sovereign_packs_f71 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_retention_experiments_f72 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_coach_marketplace_f73 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_wellness_mcp_grants_f74 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_hydration_sweat_models_f75 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+-- R14 Batch 16 Production Tables (R14-F76..R14-F80): strict tenant isolation.
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_whitelabel_gyms_f76 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_population_benchmarks_f77 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_ergonomic_microbreaks_f78 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_openweight_economics_f79 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_autonomous_nl_exec_f80 FOR ALL TO PUBLIC
+USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());

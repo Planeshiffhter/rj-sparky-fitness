@@ -42,6 +42,7 @@ import foodRoutes from './routes/foodRoutes.js';
 import favoritesRoutes from './routes/favoritesRoutes.js';
 // @ts-expect-error TS1192
 import v2FoodRoutes from './routes/v2/foodRoutes.js';
+import { registerProdV2Routes } from './routes/v2/registerProdV2Routes.js';
 // @ts-expect-error TS1192
 import v2ExerciseEntryRoutes from './routes/v2/exerciseEntryRoutes.js';
 // @ts-expect-error TS1192
@@ -784,6 +785,7 @@ app.use('/api/ai', aiUnitConversionRoutes);
 app.use('/api/foods', foodRoutes);
 app.use('/api/favorites', favoritesRoutes);
 app.use('/api/v2/foods', v2FoodRoutes);
+void registerProdV2Routes(app);
 app.use('/api/v2/exercise-entries', v2ExerciseEntryRoutes);
 app.use('/api/v2/exercises', v2ExerciseRoutes);
 app.use('/api/v2/workout-coaching', workoutCoachingRoutesV2);
