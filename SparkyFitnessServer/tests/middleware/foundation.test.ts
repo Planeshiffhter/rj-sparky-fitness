@@ -99,17 +99,15 @@ describe('R14 foundation', () => {
     const guard = createProdAuthGuard({
       requiredRoles: ['viewer'],
       dbExecutor: {
-        query: vi
-          .fn()
-          .mockResolvedValue({
-            rows: [
-              {
-                reference_id: actor,
-                enabled: true,
-                permissions: JSON.stringify({ sparky: ['read'] }),
-              },
-            ],
-          }),
+        query: vi.fn().mockResolvedValue({
+          rows: [
+            {
+              reference_id: actor,
+              enabled: true,
+              permissions: JSON.stringify({ sparky: ['read'] }),
+            },
+          ],
+        }),
       },
     });
     app.all('/data', guard, (_req, res) => {
