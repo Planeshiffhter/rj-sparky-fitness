@@ -38,6 +38,9 @@ it('shows only complete groups and links both ends of the catalog', async () => 
   expect(screen.getByRole('status')).toHaveTextContent('workbench.loading');
   const links = await screen.findAllByRole('link');
   expect(links).toHaveLength(15);
+  expect(links[0]).toHaveTextContent('workbench.group1');
+  expect(links[14]).toHaveTextContent('workbench.group16');
+  expect(screen.getByText('workbench.group2')).toBeInTheDocument();
   expect(links[0]).toHaveAttribute('href', '/prod/batch-1');
   expect(links[14]).toHaveAttribute('href', '/prod/batch-16');
   expect(screen.queryByRole('link', { name: 'workbench.group2' })).toBeNull();

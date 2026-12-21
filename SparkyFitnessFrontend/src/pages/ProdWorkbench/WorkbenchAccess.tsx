@@ -49,6 +49,25 @@ export default function WorkbenchAccess({
       </section>
     );
   }
+  // Keep every label visible to the translation coverage check.
+  const labels = [
+    t('workbench.group1'),
+    t('workbench.group2'),
+    t('workbench.group3'),
+    t('workbench.group4'),
+    t('workbench.group5'),
+    t('workbench.group6'),
+    t('workbench.group7'),
+    t('workbench.group8'),
+    t('workbench.group9'),
+    t('workbench.group10'),
+    t('workbench.group11'),
+    t('workbench.group12'),
+    t('workbench.group13'),
+    t('workbench.group14'),
+    t('workbench.group15'),
+    t('workbench.group16'),
+  ];
   return (
     <section
       aria-labelledby="workbench-title"
@@ -61,7 +80,7 @@ export default function WorkbenchAccess({
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {groups.map((group) => {
           const count = group.ids.filter((id) => installed.has(id)).length;
-          const label = t('workbench.group' + String(group.batch));
+          const label = labels[group.batch - 1];
           return (
             <li className="rounded-lg border p-4" key={group.batch}>
               {count === 5 ? (
