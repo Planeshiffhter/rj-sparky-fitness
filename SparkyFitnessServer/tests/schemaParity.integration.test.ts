@@ -177,6 +177,9 @@ describe('Database Schema ↔ Zod Parity', () => {
 
   beforeAll(async () => {
     dbAvailable = await isDbReachable();
+    if (!dbAvailable && process.env.REQUIRE_SCHEMA_PARITY === '1') {
+      throw new Error('Schema parity requires a reachable migrated database.');
+    }
   });
 
   afterAll(async () => {
