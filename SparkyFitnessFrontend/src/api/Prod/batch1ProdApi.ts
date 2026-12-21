@@ -1,0 +1,422 @@
+export interface ProdHealthResponse {
+  status: string;
+  degraded?: boolean;
+  feature?: string;
+}
+
+export interface NutritionLogRecord {
+  id: string;
+  food_name: string;
+  barcode?: string | null;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  version: number;
+  created_at?: string;
+}
+
+export interface WorkoutPlanRecord {
+  id: string;
+  name: string;
+  goal?: string | null;
+  status: string;
+  version: number;
+  created_at?: string;
+}
+
+export interface WearableSyncJobRecord {
+  id: string;
+  provider: string;
+  sync_type: string;
+  status: string;
+  records_ingested?: number;
+  version: number;
+  created_at?: string;
+}
+
+export interface BiometricReadinessRecord {
+  id: string;
+  recorded_date: string;
+  hrv_ms: number;
+  resting_hr_bpm: number;
+  sleep_duration_min: number;
+  readiness_score: number;
+  version: number;
+}
+
+export interface CoachPortalRecord {
+  id: string;
+  portal_name: string;
+  client_user_id: string;
+  status: string;
+  version: number;
+}
+
+export class Batch1ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(message: string, status: number, code = 'API_ERROR') {
+    super(message);
+    this.name = 'Batch1ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function requestJson<T>(
+  url: string,
+  init: RequestInit = {},
+  idempotencyKey?: string
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  };
+  if (idempotencyKey) {
+    headers['Idempotency-Key'] = idempotencyKey;
+  }
+  const response = await fetch(url, {
+    ...init,
+    credentials: 'include',
+    headers: {
+      ...headers,
+      ...(init.headers as Record<string, string> | undefined),
+    },
+  });
+
+  if (response.status === 204) {
+    return undefined as unknown as T;
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const errObj =
+      payload && typeof payload === 'object'
+        ? (payload as Record<string, unknown>)
+        : {};
+    const message =
+      typeof errObj['message'] === 'string'
+        ? errObj['message']
+        : typeof errObj['error'] === 'string'
+          ? errObj['error']
+          : `Request failed with status ${String(response.status)}`;
+    const code =
+      typeof errObj['code'] === 'string' ? errObj['code'] : 'HTTP_ERROR';
+    throw new Batch1ApiError(message, response.status, code);
+  }
+
+  return payload as T;
+}
+
+function extractItems<T>(payload: unknown): T[] {
+  if (Array.isArray(payload)) {
+    return payload as T[];
+  }
+  if (payload && typeof payload === 'object') {
+    const obj = payload as Record<string, unknown>;
+    for (const key of [
+      'items',
+      'logs',
+      'plans',
+      'jobs',
+      'records',
+      'portals',
+      'data',
+    ]) {
+      if (Array.isArray(obj[key])) {
+        return obj[key] as T[];
+      }
+    }
+  }
+  return [];
+}
+
+function extractItem<T>(payload: unknown): T {
+  if (payload && typeof payload === 'object') {
+    const obj = payload as Record<string, unknown>;
+    for (const key of [
+      'item',
+      'log',
+      'plan',
+      'job',
+      'record',
+      'portal',
+      'data',
+    ]) {
+      if (
+        obj[key] &&
+        typeof obj[key] === 'object' &&
+        !Array.isArray(obj[key])
+      ) {
+        return obj[key] as T;
+      }
+    }
+  }
+  return payload as T;
+}
+
+// R14-F01: AI Macro & Barcode Nutrition Logger
+const F01_BASE = '/api/v2/nutrition-logger';
+
+export async function getNutritionHealth(): Promise<ProdHealthResponse> {
+  return requestJson<ProdHealthResponse>(`${F01_BASE}/healthz`, {
+    method: 'GET',
+  });
+}
+
+export async function listNutritionLogs(): Promise<NutritionLogRecord[]> {
+  const data = await requestJson<unknown>(`${F01_BASE}/logs`, {
+    method: 'GET',
+  });
+  return extractItems<NutritionLogRecord>(data);
+}
+
+export async function createNutritionLog(
+  input: {
+    food_name: string;
+    barcode?: string;
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+  },
+  idempotencyKey: string
+): Promise<NutritionLogRecord> {
+  const data = await requestJson<unknown>(
+    `${F01_BASE}/logs`,
+    { method: 'POST', body: JSON.stringify(input) },
+    idempotencyKey
+  );
+  return extractItem<NutritionLogRecord>(data);
+}
+
+export async function updateNutritionLog(
+  id: string,
+  input: { food_name?: string; calories?: number; expected_version: number }
+): Promise<NutritionLogRecord> {
+  const data = await requestJson<unknown>(
+    `${F01_BASE}/logs/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }
+  );
+  return extractItem<NutritionLogRecord>(data);
+}
+
+export async function deleteNutritionLog(id: string): Promise<void> {
+  await requestJson<void>(`${F01_BASE}/logs/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+// R14-F02: Progressive Overload Workout Planner
+const F02_BASE = '/api/v2/workout-planner';
+
+export async function getWorkoutPlannerHealth(): Promise<ProdHealthResponse> {
+  return requestJson<ProdHealthResponse>(`${F02_BASE}/healthz`, {
+    method: 'GET',
+  });
+}
+
+export async function listWorkoutPlans(): Promise<WorkoutPlanRecord[]> {
+  const data = await requestJson<unknown>(`${F02_BASE}/plans`, {
+    method: 'GET',
+  });
+  return extractItems<WorkoutPlanRecord>(data);
+}
+
+export async function createWorkoutPlan(
+  input: { name: string; goal: string },
+  idempotencyKey: string
+): Promise<WorkoutPlanRecord> {
+  const data = await requestJson<unknown>(
+    `${F02_BASE}/plans`,
+    { method: 'POST', body: JSON.stringify(input) },
+    idempotencyKey
+  );
+  return extractItem<WorkoutPlanRecord>(data);
+}
+
+export async function updateWorkoutPlan(
+  id: string,
+  input: { name?: string; status?: string; expected_version: number }
+): Promise<WorkoutPlanRecord> {
+  const data = await requestJson<unknown>(
+    `${F02_BASE}/plans/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }
+  );
+  return extractItem<WorkoutPlanRecord>(data);
+}
+
+export async function deleteWorkoutPlan(id: string): Promise<void> {
+  await requestJson<void>(`${F02_BASE}/plans/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+// R14-F03: Apple Health / Garmin / Wearable Sync
+const F03_BASE = '/api/v2/wearable-sync';
+
+export async function getWearableSyncHealth(): Promise<ProdHealthResponse> {
+  return requestJson<ProdHealthResponse>(`${F03_BASE}/healthz`, {
+    method: 'GET',
+  });
+}
+
+export async function listWearableJobs(): Promise<WearableSyncJobRecord[]> {
+  const data = await requestJson<unknown>(`${F03_BASE}/jobs`, {
+    method: 'GET',
+  });
+  return extractItems<WearableSyncJobRecord>(data);
+}
+
+export async function createWearableJob(
+  input: { provider: string; sync_type: string },
+  idempotencyKey: string
+): Promise<WearableSyncJobRecord> {
+  const data = await requestJson<unknown>(
+    `${F03_BASE}/jobs`,
+    { method: 'POST', body: JSON.stringify(input) },
+    idempotencyKey
+  );
+  return extractItem<WearableSyncJobRecord>(data);
+}
+
+export async function updateWearableJob(
+  id: string,
+  input: { status: string; expected_version: number }
+): Promise<WearableSyncJobRecord> {
+  const data = await requestJson<unknown>(
+    `${F03_BASE}/jobs/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }
+  );
+  return extractItem<WearableSyncJobRecord>(data);
+}
+
+export async function deleteWearableJob(id: string): Promise<void> {
+  await requestJson<void>(`${F03_BASE}/jobs/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+// R14-F04: Biometric Recovery & Sleep Readiness
+const F04_BASE = '/api/v2/biometric-readiness';
+
+export async function getBiometricReadinessHealth(): Promise<ProdHealthResponse> {
+  return requestJson<ProdHealthResponse>(`${F04_BASE}/healthz`, {
+    method: 'GET',
+  });
+}
+
+export async function listBiometricReadiness(): Promise<
+  BiometricReadinessRecord[]
+> {
+  const data = await requestJson<unknown>(`${F04_BASE}/records`, {
+    method: 'GET',
+  });
+  return extractItems<BiometricReadinessRecord>(data);
+}
+
+export async function createBiometricReadiness(
+  input: {
+    recorded_date: string;
+    hrv_ms: number;
+    resting_hr_bpm: number;
+    sleep_duration_min: number;
+  },
+  idempotencyKey: string
+): Promise<BiometricReadinessRecord> {
+  const data = await requestJson<unknown>(
+    `${F04_BASE}/records`,
+    { method: 'POST', body: JSON.stringify(input) },
+    idempotencyKey
+  );
+  return extractItem<BiometricReadinessRecord>(data);
+}
+
+export async function updateBiometricReadiness(
+  id: string,
+  input: {
+    hrv_ms?: number;
+    sleep_duration_min?: number;
+    expected_version: number;
+  }
+): Promise<BiometricReadinessRecord> {
+  const data = await requestJson<unknown>(
+    `${F04_BASE}/records/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }
+  );
+  return extractItem<BiometricReadinessRecord>(data);
+}
+
+export async function deleteBiometricReadiness(id: string): Promise<void> {
+  await requestJson<void>(`${F04_BASE}/records/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+// R14-F05: Coach-Client Training Portals
+const F05_BASE = '/api/v2/coach-portals';
+
+export async function getCoachPortalsHealth(): Promise<ProdHealthResponse> {
+  return requestJson<ProdHealthResponse>(`${F05_BASE}/healthz`, {
+    method: 'GET',
+  });
+}
+
+export async function listCoachPortals(): Promise<CoachPortalRecord[]> {
+  const data = await requestJson<unknown>(`${F05_BASE}/portals`, {
+    method: 'GET',
+  });
+  return extractItems<CoachPortalRecord>(data);
+}
+
+export async function createCoachPortal(
+  input: { portal_name: string; client_user_id: string },
+  idempotencyKey: string
+): Promise<CoachPortalRecord> {
+  const data = await requestJson<unknown>(
+    `${F05_BASE}/portals`,
+    { method: 'POST', body: JSON.stringify(input) },
+    idempotencyKey
+  );
+  return extractItem<CoachPortalRecord>(data);
+}
+
+export async function updateCoachPortal(
+  id: string,
+  input: { portal_name?: string; status?: string; expected_version: number }
+): Promise<CoachPortalRecord> {
+  const data = await requestJson<unknown>(
+    `${F05_BASE}/portals/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }
+  );
+  return extractItem<CoachPortalRecord>(data);
+}
+
+export async function deleteCoachPortal(id: string): Promise<void> {
+  await requestJson<void>(`${F05_BASE}/portals/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}

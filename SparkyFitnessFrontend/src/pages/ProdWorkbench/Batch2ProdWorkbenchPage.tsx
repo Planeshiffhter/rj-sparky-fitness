@@ -1,0 +1,467 @@
+import React, { useState } from 'react';
+import {
+  type Batch2TabId,
+  useBatch2ProdWorkbench,
+} from '@/hooks/Prod/useBatch2ProdWorkbench';
+
+const TABS: ReadonlyArray<{ id: Batch2TabId; code: string; label: string }> = [
+  { id: 'f06', code: 'R14-F06', label: 'Habit Streaks' },
+  { id: 'f07', code: 'R14-F07', label: 'Offline Workouts' },
+  { id: 'f08', code: 'R14-F08', label: 'ZK Health Vault' },
+  { id: 'f09', code: 'R14-F09', label: 'ReBAC Isolation' },
+  { id: 'f10', code: 'R14-F10', label: 'AI Router & DLP' },
+];
+
+export const Batch2ProdWorkbenchPage: React.FC = () => {
+  const wb = useBatch2ProdWorkbench();
+  const [habitName, setHabitName] = useState('');
+  const [deviceId, setDeviceId] = useState('ios-device-01');
+  const [workoutTitle, setWorkoutTitle] = useState('');
+  const [vaultLabel, setVaultLabel] = useState('');
+  const [secretPayload, setSecretPayload] = useState('');
+  const [objectId, setObjectId] = useState('plan-001');
+  const [subjectId, setSubjectId] = useState('coach-001');
+  const [promptText, setPromptText] = useState('');
+
+  const healthLabel = wb.health
+    ? wb.health.degraded || wb.health.status === 'degraded'
+      ? 'Degraded'
+      : 'Healthy'
+    : 'Unknown';
+
+  return (
+    <main
+      className="mx-auto max-w-5xl p-6 space-y-6"
+      aria-label="Production Batch 2 Workbench"
+    >
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+        <div>
+          <h1 className="text-2xl font-semibold">
+            SparkyFitness Production Suite (Batch 2)
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Live authenticated CRUD controls for R14-F06 through R14-F10
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span
+            data-testid="batch2-health-badge"
+            className="rounded-full border px-3 py-1 text-xs font-medium"
+          >
+            Status: {healthLabel}
+          </span>
+          <button
+            type="button"
+            onClick={wb.refresh}
+            className="rounded border px-3 py-1 text-sm"
+          >
+            Refresh
+          </button>
+        </div>
+      </header>
+
+      <nav
+        role="tablist"
+        aria-label="Batch 2 Features"
+        className="flex flex-wrap gap-2"
+      >
+        {TABS.map((tab) => (
+          <button
+            key={tab.id}
+            role="tab"
+            type="button"
+            aria-selected={wb.activeTab === tab.id}
+            onClick={() => wb.selectTab(tab.id)}
+            className={`rounded px-3 py-2 text-sm font-medium border ${
+              wb.activeTab === tab.id
+                ? 'bg-primary text-primary-foreground'
+                : ''
+            }`}
+          >
+            {tab.code}: {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {wb.errorMessage && (
+        <div
+          role="alert"
+          className="rounded border border-red-500 p-3 text-sm text-red-700"
+        >
+          {wb.errorMessage}
+        </div>
+      )}
+
+      {wb.successMessage && (
+        <div
+          role="status"
+          className="rounded border border-green-500 p-3 text-sm text-green-700"
+        >
+          {wb.successMessage}
+        </div>
+      )}
+
+      {wb.loading && (
+        <p role="status" aria-live="polite" className="text-sm">
+          Loading Batch 2 records...
+        </p>
+      )}
+
+      {wb.activeTab === 'f06' && (
+        <section aria-label="Habit Streaks Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!habitName.trim()) return;
+              void wb.addStreak(habitName.trim(), 1).then((ok) => {
+                if (ok) setHabitName('');
+              });
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              aria-label="Habit name"
+              placeholder="Habit name"
+              value={habitName}
+              onChange={(e) => setHabitName(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Add Habit Streak
+            </button>
+          </form>
+          {wb.streaks.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No habit streaks recorded yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {wb.streaks.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>{row.habit_name}</strong> —{' '}
+                    {String(row.current_streak)}d (v
+                    {String(row.version)})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void wb.incrementStreak(row)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      +1 Day
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void wb.removeStreak(row.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {wb.activeTab === 'f07' && (
+        <section aria-label="Offline Workouts Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!workoutTitle.trim()) return;
+              void wb
+                .addOfflineJob(deviceId, workoutTitle.trim())
+                .then((ok) => {
+                  if (ok) setWorkoutTitle('');
+                });
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              aria-label="Device ID"
+              value={deviceId}
+              onChange={(e) => setDeviceId(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <input
+              aria-label="Workout title"
+              placeholder="Offline workout title"
+              value={workoutTitle}
+              onChange={(e) => setWorkoutTitle(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Queue Offline Workout
+            </button>
+          </form>
+          {wb.offlineJobs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No offline workouts queued yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {wb.offlineJobs.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>{row.workout_title}</strong> ({row.sync_status}, v
+                    {String(row.version)})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void wb.markOfflineSynced(row)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Mark Synced
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void wb.removeOfflineJob(row.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {wb.activeTab === 'f08' && (
+        <section aria-label="ZK Health Vault Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!vaultLabel.trim() || !secretPayload.trim()) return;
+              void wb
+                .addVaultEntry(vaultLabel.trim(), secretPayload.trim())
+                .then((ok) => {
+                  if (ok) {
+                    setVaultLabel('');
+                    setSecretPayload('');
+                  }
+                });
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              aria-label="Vault label"
+              placeholder="Vault label"
+              value={vaultLabel}
+              onChange={(e) => setVaultLabel(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <input
+              aria-label="Secret payload"
+              type="password"
+              placeholder="Sensitive health note"
+              value={secretPayload}
+              onChange={(e) => setSecretPayload(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Seal Entry
+            </button>
+          </form>
+          {wb.vaultEntries.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No sealed vault entries yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {wb.vaultEntries.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>{row.vault_label}</strong> ({row.status}, kv
+                    {String(row.key_version)})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void wb.rotateVaultEntry(row)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Rotate Key
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void wb.removeVaultEntry(row.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {wb.activeTab === 'f09' && (
+        <section aria-label="ReBAC Isolation Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!objectId.trim() || !subjectId.trim()) return;
+              void wb.addRebacPolicy(
+                objectId.trim(),
+                'viewer',
+                subjectId.trim()
+              );
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              aria-label="Object ID"
+              value={objectId}
+              onChange={(e) => setObjectId(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <input
+              aria-label="Subject ID"
+              value={subjectId}
+              onChange={(e) => setSubjectId(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Add ReBAC Tuple
+            </button>
+          </form>
+          {wb.rebacPolicies.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No ReBAC policies configured yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {wb.rebacPolicies.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>
+                      {row.object_type}:{row.object_id}#{row.relation}@
+                      {row.subject_id}
+                    </strong>{' '}
+                    ({row.effect}, {row.status})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void wb.revokeRebacPolicy(row)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Revoke
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void wb.removeRebacPolicy(row.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {wb.activeTab === 'f10' && (
+        <section aria-label="AI Router DLP Panel" className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!promptText.trim()) return;
+              void wb
+                .addAiTrace('nutrition_summary', promptText.trim())
+                .then((ok) => {
+                  if (ok) setPromptText('');
+                });
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            <input
+              aria-label="AI prompt"
+              placeholder="Enter prompt (PII auto-redacted)"
+              value={promptText}
+              onChange={(e) => setPromptText(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded border px-4 py-1.5 text-sm font-medium"
+            >
+              Route AI Request
+            </button>
+          </form>
+          {wb.aiTraces.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No AI routing traces recorded yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {wb.aiTraces.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex items-center justify-between rounded border p-3 text-sm"
+                >
+                  <span>
+                    <strong>{row.selected_model}</strong> — redactions:{' '}
+                    {String(row.dlp_redactions_count)} ({row.status})
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void wb.markAiTraceFallback(row)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Mark Fallback
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void wb.removeAiTrace(row.id)}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </main>
+  );
+};
+
+export default Batch2ProdWorkbenchPage;

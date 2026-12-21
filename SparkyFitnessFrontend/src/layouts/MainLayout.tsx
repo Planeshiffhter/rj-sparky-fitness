@@ -5,6 +5,7 @@ import { useLocation, Outlet, useNavigate } from 'react-router-dom';
 import { debug, info, error } from '@/utils/logging';
 import {
   Home,
+  LayoutGrid,
   Activity, // Used for Check-In
   BarChart3,
   Settings as SettingsIcon,
@@ -233,6 +234,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({
           label: tab.label,
           icon: tab.icon,
         })),
+        { value: '/prod', label: t('workbench.title'), icon: LayoutGrid },
         { value: '/settings', label: t('nav.settings'), icon: SettingsIcon }
       );
     } else {
@@ -312,6 +314,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({
           label: t('common.add', 'Add'),
           icon: isAddCompOpen ? X : Plus,
         },
+        { value: '/prod', label: t('workbench.title'), icon: LayoutGrid },
         { value: '/settings', label: t('nav.settings'), icon: SettingsIcon }
       );
     } else {
