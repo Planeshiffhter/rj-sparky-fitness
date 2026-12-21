@@ -111,8 +111,8 @@ export default defineConfig(({ mode }) => {
     },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './src'),
-        '@workspace/shared': path.resolve(__dirname, '../shared'),
+        '@': path.resolve(import.meta.dirname, './src'),
+        '@workspace/shared': path.resolve(import.meta.dirname, '../shared'),
       },
       dedupe: ['react', 'react-dom'],
     },

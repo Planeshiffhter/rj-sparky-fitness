@@ -32,7 +32,19 @@
  * a database is up.
  */
 import pg from 'pg';
-import { reserve, persistOutcome } from '../core/prod/tenantAdmission.js';
+import express from 'express';
+// @ts-expect-error TS7016 — the workspace does not ship supertest declarations
+import request from 'supertest';
+import {
+  createProdAuthGuard,
+  signHmacToken,
+} from '../middleware/prodAuthGuard.js';
+import {
+  admitFeature,
+  TenantResilienceController,
+  reserve,
+  persistOutcome,
+} from '../core/prod/tenantAdmission.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import exerciseDb from '../models/exercise.js';
@@ -248,6 +260,61 @@ describe.runIf(RUN)('RLS permission matrix', () => {
       } finally {
         owner.release();
         coach.release();
+      }
+    });
+
+    it('uses a single authenticated PostgreSQL budget across HTTP aliases and isolates the health route', async () => {
+      const signingSecret = randomUUID();
+      const token = signHmacToken(
+        {
+          sub: OWNER,
+          tenantId: OWNER,
+          roles: ['member'],
+          exp: Math.floor(Date.now() / 1000) + 120,
+        },
+        signingSecret
+      );
+      const app = express();
+      const guard = createProdAuthGuard({ feature: 'f01', signingSecret });
+      const controller = new TenantResilienceController();
+      app.use(['/diary', '/alias'], guard, admitFeature('f01'), (_req, res) => {
+        res.json({
+          spent: controller.consumeRateToken(OWNER),
+          second: controller.consumeRateToken(OWNER),
+          degraded: controller.isTenantDegraded(OWNER),
+        });
+      });
+      const call = (path: string) =>
+        request(app)
+          .get(path)
+          .set('Authorization', 'Bearer ' + token);
+      await request(app).get('/diary').expect(401);
+      await call('/diary').expect(200, {
+        spent: true,
+        second: false,
+        degraded: false,
+      });
+      const client = await getClient(OWNER, OWNER);
+      try {
+        await client.query(
+          `UPDATE public.r14_runtime_limits SET tokens=0, last_refill=clock_timestamp()+interval '1 minute'
+           WHERE tenant_id=$1 AND feature='f01'`,
+          [OWNER]
+        );
+        await call('/alias').expect('Retry-After', '1').expect(429);
+        await client.query(
+          `UPDATE public.r14_runtime_limits SET tokens=5, last_refill=clock_timestamp(),
+           failures=array_fill(clock_timestamp(), ARRAY[5]) WHERE tenant_id=$1 AND feature='f01'`,
+          [OWNER]
+        );
+        await call('/diary').expect('Retry-After', '30').expect(503);
+        await call('/alias/healthz').expect(200, {
+          spent: true,
+          second: false,
+          degraded: true,
+        });
+      } finally {
+        client.release();
       }
     });
 

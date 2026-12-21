@@ -27,8 +27,9 @@ export async function reserve(
 ) {
   const db = await getClient(tenant, actor);
   try {
-    const result = await db.query<{ degraded: boolean; failures: number }>(
-      `
+    const result: { rows: { degraded: boolean; failures: number }[] } =
+      await db.query(
+        `
       INSERT INTO public.r14_runtime_limits AS r (tenant_id,feature,tokens)
       VALUES ($1,$2,$3::float8 - 1)
       ON CONFLICT (tenant_id,feature) DO UPDATE
@@ -38,8 +39,8 @@ export async function reserve(
       RETURNING degraded, (SELECT count(*)::int FROM unnest(r.failures) AS stamp
                          WHERE stamp > clock_timestamp() - interval '30 seconds') AS failures
     `,
-      [tenant, feature, capacity]
-    );
+        [tenant, feature, capacity]
+      );
     return result.rows[0];
   } finally {
     db.release();

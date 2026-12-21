@@ -1,14 +1,9 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { z } from 'zod';
-import { apiCall } from '@/api/api';
+import { useWorkbenchCatalog } from '@/hooks/useWorkbenchCatalog';
 import { Button } from '@/components/ui/button';
 
-const catalog = z.object({
-  features: z.array(z.string().regex(/^f(0[1-9]|[1-7][0-9]|80)$/)),
-});
 const groups = Array.from({ length: 16 }, (_, i) => ({
   batch: i + 1,
   ids: Array.from(
@@ -27,12 +22,7 @@ export default function WorkbenchAccess({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const query = useQuery({
-    queryKey: ['fitness-workbenches'],
-    queryFn: async () =>
-      catalog.parse(await apiCall<unknown>('/v2/fitness-workbenches')).features,
-    retry: false,
-  });
+  const query = useWorkbenchCatalog();
   if (query.isPending) return <p role="status">{t('workbench.loading')}</p>;
   if (query.isError)
     return (

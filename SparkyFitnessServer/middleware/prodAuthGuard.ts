@@ -361,7 +361,7 @@ export function createProdAuthGuard(
         try {
           const client = await getClient(principal.tenantId, principal.actorId);
           try {
-            const result = await client.query<{ allowed: boolean }>(
+            const result: AuthQueryResult = await client.query(
               'SELECT public.r14_has_delegation($1,$2,$3) AS allowed',
               [principal.tenantId, feature, write]
             );
