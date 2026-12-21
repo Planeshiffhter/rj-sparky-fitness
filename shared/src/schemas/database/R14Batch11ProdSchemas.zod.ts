@@ -16,6 +16,7 @@ export const R14F51HrWellnessRoiSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F52CycleSyncedPlanSchema = z.object({
@@ -33,6 +34,7 @@ export const R14F52CycleSyncedPlanSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F53HealthspanScoreSchema = z.object({
@@ -55,6 +57,7 @@ export const R14F53HealthspanScoreSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F54FhirR4ExportSchema = z.object({
@@ -74,6 +77,7 @@ export const R14F54FhirR4ExportSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F55OfflineSqliteSyncSchema = z.object({
@@ -93,6 +97,7 @@ export const R14F55OfflineSqliteSyncSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F51HrWellnessRoi = z.infer<typeof R14F51HrWellnessRoiSchema>;

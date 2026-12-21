@@ -17,6 +17,7 @@ export const R14F56CgmBiomarkerOverlaySchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F57VoiceGymSessionSchema = z.object({
@@ -37,6 +38,7 @@ export const R14F57VoiceGymSessionSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F58BarbellFormSessionSchema = z.object({
@@ -56,6 +58,7 @@ export const R14F58BarbellFormSessionSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F59CbtHabitLoopSchema = z.object({
@@ -78,6 +81,7 @@ export const R14F59CbtHabitLoopSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F60FamilyPodPlanSchema = z.object({
@@ -97,6 +101,7 @@ export const R14F60FamilyPodPlanSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F56CgmBiomarkerOverlay = z.infer<

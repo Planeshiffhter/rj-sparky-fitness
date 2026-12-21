@@ -17,6 +17,7 @@ export const R14F41KalmanTdeeEstimateSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F42WearableHubSyncSchema = z.object({
@@ -34,6 +35,7 @@ export const R14F42WearableHubSyncSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F43ReadinessStrainScoreSchema = z.object({
@@ -54,6 +56,7 @@ export const R14F43ReadinessStrainScoreSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F44BarcodeLabelScanSchema = z.object({
@@ -73,6 +76,7 @@ export const R14F44BarcodeLabelScanSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F45MultimodalMealLogSchema = z.object({
@@ -92,6 +96,7 @@ export const R14F45MultimodalMealLogSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F41KalmanTdeeEstimate = z.infer<

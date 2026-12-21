@@ -18,6 +18,7 @@ export const R14F61ClientProgressPackSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F62HrisSsoProvisioningSchema = z.object({
@@ -38,6 +39,7 @@ export const R14F62HrisSsoProvisioningSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F63WellnessStipendLedgerSchema = z.object({
@@ -59,6 +61,7 @@ export const R14F63WellnessStipendLedgerSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F64PtWebrtcSessionSchema = z.object({
@@ -85,6 +88,7 @@ export const R14F64PtWebrtcSessionSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F65CircadianSleepPlanSchema = z.object({
@@ -104,6 +108,7 @@ export const R14F65CircadianSleepPlanSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F61ClientProgressPack = z.infer<

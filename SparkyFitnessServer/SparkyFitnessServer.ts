@@ -785,7 +785,7 @@ app.use('/api/ai', aiUnitConversionRoutes);
 app.use('/api/foods', foodRoutes);
 app.use('/api/favorites', favoritesRoutes);
 app.use('/api/v2/foods', v2FoodRoutes);
-void registerProdV2Routes(app);
+await registerProdV2Routes(app);
 app.use('/api/v2/exercise-entries', v2ExerciseEntryRoutes);
 app.use('/api/v2/exercises', v2ExerciseRoutes);
 app.use('/api/v2/workout-coaching', workoutCoachingRoutesV2);

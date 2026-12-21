@@ -4,9 +4,13 @@ import {
   createHash,
   createHmac,
   randomBytes,
+  hkdfSync,
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto';
+import { resolveRequiredSigningSecret } from './signingSecret.js';
+export { resolveRequiredSigningSecret };
+export { TenantResilienceController } from './tenantAdmission.js';
 import type { Response } from 'express';
 
 export interface QueryResultLike {
@@ -28,7 +32,9 @@ export function computeSha256Hex(payload: unknown): string {
 }
 
 export function computeHmacSha256Hex(payload: string, secret: string): string {
-  return createHmac('sha256', secret).update(payload, 'utf8').digest('hex');
+  return createHmac('sha256', resolveRequiredSigningSecret(secret))
+    .update(payload, 'utf8')
+    .digest('hex');
 }
 
 export function verifyHmacSha256Hex(
@@ -42,19 +48,33 @@ export function verifyHmacSha256Hex(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+function deriveKey(secret: string, iv: Buffer): Buffer {
+  return Buffer.from(
+    hkdfSync(
+      'sha256',
+      resolveRequiredSigningSecret(secret),
+      iv,
+      'sparkyfitness/r14/aes-256-gcm/v2',
+      32
+    )
+  );
+}
+
 export function encryptAes256Gcm(
   plaintext: string,
   secret: string
 ): { ciphertext: string; iv: string; authTag: string } {
-  const key = createHash('sha256').update(secret, 'utf8').digest();
   const iv = randomBytes(12);
+  const key = deriveKey(secret, iv);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   const encrypted = Buffer.concat([
     cipher.update(plaintext, 'utf8'),
     cipher.final(),
   ]);
   return {
-    ciphertext: encrypted.toString('base64'),
+    ciphertext: Buffer.concat([Buffer.from('SFV2'), encrypted]).toString(
+      'base64'
+    ),
     iv: iv.toString('base64'),
     authTag: cipher.getAuthTag().toString('base64'),
   };
@@ -64,15 +84,24 @@ export function decryptAes256Gcm(
   bundle: { ciphertext: string; iv: string; authTag: string },
   secret: string
 ): string {
-  const key = createHash('sha256').update(secret, 'utf8').digest();
-  const decipher = createDecipheriv(
-    'aes-256-gcm',
-    key,
-    Buffer.from(bundle.iv, 'base64')
-  );
-  decipher.setAuthTag(Buffer.from(bundle.authTag, 'base64'));
+  const iv = Buffer.from(bundle.iv, 'base64');
+  const tag = Buffer.from(bundle.authTag, 'base64');
+  if (iv.length !== 12 || tag.length !== 16)
+    throw new Error('Invalid AES-GCM parameters');
+  const bytes = Buffer.from(bundle.ciphertext, 'base64');
+  const v2 = bytes.subarray(0, 4).equals(Buffer.from('SFV2'));
+  // A tagged value never retries with the legacy key after an auth failure.
+  const key = v2
+    ? deriveKey(secret, iv)
+    : createHash('sha256')
+        .update(resolveRequiredSigningSecret(secret), 'utf8')
+        .digest();
+  const decipher = createDecipheriv('aes-256-gcm', key, iv, {
+    authTagLength: 16,
+  });
+  decipher.setAuthTag(tag);
   const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(bundle.ciphertext, 'base64')),
+    decipher.update(v2 ? bytes.subarray(4) : bytes),
     decipher.final(),
   ]);
   return decrypted.toString('utf8');
@@ -111,11 +140,15 @@ export function writeSseEvents(
   res: Response,
   events: { event: string; data: unknown }[]
 ): void {
+  if (events.some((item) => !/^[a-zA-Z0-9_.:-]+$/.test(item.event)))
+    throw new Error('Invalid event name');
   res.status(200);
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Connection', 'keep-alive');
-  for (const item of events) {
+  for (const [index, item] of events.entries()) {
+    if (res.destroyed || res.writableEnded) return;
+    res.write(`id: ${index + 1}\n`);
     res.write(`event: ${item.event}\n`);
     res.write(`data: ${JSON.stringify(item.data)}\n\n`);
   }
@@ -158,11 +191,8 @@ export function isAcyclicDag(
     }
   }
   let visited = 0;
-  while (queue.length > 0) {
-    const cur = queue.shift();
-    if (!cur) {
-      break;
-    }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
     visited += 1;
     for (const nxt of adj.get(cur) ?? []) {
       const nextDeg = (inDegree.get(nxt) ?? 0) - 1;
@@ -173,96 +203,4 @@ export function isAcyclicDag(
     }
   }
   return visited === inDegree.size;
-}
-
-/**
- * Per-tenant isolated resilience controller:
- * - Per-tenant degraded-mode set (never a global singleton boolean)
- * - Per-tenant sliding-window circuit breaker (5 failures / 30s)
- * - Per-tenant adaptive token-bucket rate limiter (returns 429 when exhausted)
- */
-export class TenantResilienceController {
-  private readonly degradedTenants = new Set<string>();
-  private readonly failuresByTenant = new Map<string, number[]>();
-  private readonly bucketsByTenant = new Map<
-    string,
-    { tokens: number; lastRefillMs: number }
-  >();
-  private readonly maxTokens: number;
-  private readonly refillPerSec: number;
-  private readonly failureThreshold: number;
-  private readonly windowMs: number;
-
-  public constructor(opts?: {
-    maxTokens?: number;
-    refillPerSec?: number;
-    failureThreshold?: number;
-    windowMs?: number;
-  }) {
-    this.maxTokens = opts?.maxTokens ?? 30;
-    this.refillPerSec = opts?.refillPerSec ?? 10;
-    this.failureThreshold = opts?.failureThreshold ?? 5;
-    this.windowMs = opts?.windowMs ?? 30_000;
-  }
-
-  public setTenantDegraded(tenantId: string, degraded: boolean): void {
-    if (degraded) {
-      this.degradedTenants.add(tenantId);
-    } else {
-      this.degradedTenants.delete(tenantId);
-    }
-  }
-
-  public isTenantDegraded(tenantId: string): boolean {
-    return this.degradedTenants.has(tenantId);
-  }
-
-  public recordFailure(tenantId: string, nowMs: number = Date.now()): boolean {
-    const existing = (this.failuresByTenant.get(tenantId) ?? []).filter(
-      (ts) => nowMs - ts <= this.windowMs
-    );
-    existing.push(nowMs);
-    this.failuresByTenant.set(tenantId, existing);
-    const isOpen = existing.length >= this.failureThreshold;
-    if (isOpen) {
-      this.degradedTenants.add(tenantId);
-    }
-    return isOpen;
-  }
-
-  public isCircuitOpen(tenantId: string, nowMs: number = Date.now()): boolean {
-    const existing = (this.failuresByTenant.get(tenantId) ?? []).filter(
-      (ts) => nowMs - ts <= this.windowMs
-    );
-    this.failuresByTenant.set(tenantId, existing);
-    return existing.length >= this.failureThreshold;
-  }
-
-  public consumeRateToken(
-    tenantId: string,
-    cost = 1,
-    nowMs: number = Date.now()
-  ): boolean {
-    const bucket = this.bucketsByTenant.get(tenantId) ?? {
-      tokens: this.maxTokens,
-      lastRefillMs: nowMs,
-    };
-    const elapsedSec = Math.max(0, (nowMs - bucket.lastRefillMs) / 1000);
-    const refilled = Math.min(
-      this.maxTokens,
-      bucket.tokens + elapsedSec * this.refillPerSec
-    );
-    if (refilled < cost) {
-      this.bucketsByTenant.set(tenantId, {
-        tokens: refilled,
-        lastRefillMs: nowMs,
-      });
-      return false;
-    }
-    this.bucketsByTenant.set(tenantId, {
-      tokens: refilled - cost,
-      lastRefillMs: nowMs,
-    });
-    return true;
-  }
 }

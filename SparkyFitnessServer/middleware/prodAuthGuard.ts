@@ -1,6 +1,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { getClient } from '../db/poolManager.js';
+import { isReadOnlyApiKeyPermissions } from '@workspace/shared';
+import { resolveRequiredSigningSecret } from '../core/prod/signingSecret.js';
+import { getClient, withFixedActor } from '../db/poolManager.js';
 
 export type ProdRole = 'owner' | 'admin' | 'coach' | 'member' | 'viewer';
 
@@ -22,6 +24,8 @@ export interface AuthDbExecutor {
 
 export interface ProdAuthGuardOptions {
   requiredRoles?: ProdRole[];
+  /** A server-owned route identifier, never taken from request parameters. */
+  feature?: string;
   requireWriteAccess?: boolean;
   dbExecutor?: AuthDbExecutor;
   signingSecret?: string;
@@ -51,21 +55,7 @@ export function sha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-export function resolveValidatedSigningSecret(explicitSecret?: string): string {
-  const candidate =
-    explicitSecret ??
-    process.env.SPARKY_FITNESS_SIGNING_SECRET ??
-    process.env.BETTER_AUTH_SECRET ??
-    process.env.JWT_SECRET ??
-    '';
-
-  if (candidate.trim().length < 16) {
-    throw new Error(
-      'Validated signing secret missing: set SPARKY_FITNESS_SIGNING_SECRET (min 16 chars).'
-    );
-  }
-  return candidate.trim();
-}
+export const resolveValidatedSigningSecret = resolveRequiredSigningSecret;
 
 export function signHmacToken(
   payload: { sub: string; tenantId: string; roles: ProdRole[]; exp: number },
@@ -74,7 +64,7 @@ export function signHmacToken(
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString(
     'base64url'
   );
-  const sig = createHmac('sha256', secret)
+  const sig = createHmac('sha256', resolveRequiredSigningSecret(secret))
     .update(encoded, 'utf8')
     .digest('base64url');
   return `${encoded}.${sig}`;
@@ -93,7 +83,7 @@ export function verifyHmacToken(
   if (!encoded || !providedSig) {
     return null;
   }
-  const expectedSig = createHmac('sha256', secret)
+  const expectedSig = createHmac('sha256', resolveRequiredSigningSecret(secret))
     .update(encoded, 'utf8')
     .digest('base64url');
   const providedBuf = Buffer.from(providedSig, 'utf8');
@@ -116,7 +106,13 @@ export function verifyHmacToken(
       (r): r is ProdRole =>
         typeof r === 'string' && VALID_ROLES.has(r as ProdRole)
     );
-    if (!sub || !tenantId || exp * 1000 <= nowMs || roles.length === 0) {
+    if (
+      !sub ||
+      !tenantId ||
+      !Number.isSafeInteger(exp) ||
+      exp * 1000 <= nowMs ||
+      roles.length === 0
+    ) {
       return null;
     }
     return { sub, tenantId, roles };
@@ -162,30 +158,20 @@ async function lookupApiKeyPrincipal(
     LIMIT 1
   `;
 
-  let rows: Record<string, unknown>[];
-  if (executor) {
-    const res = await executor.query(querySql, [keyHash]);
-    rows = res.rows;
-  } else {
-    const client = await getClient('system');
-    try {
-      const res = (await client.query(querySql, [keyHash])) as AuthQueryResult;
-      rows = res.rows;
-    } finally {
-      client.release();
-    }
-  }
-
+  // Live requests already passed Better Auth, which owns key verification,
+  // revocation and request accounting. Never bypass it with an owner pool.
+  if (!executor) return null;
+  const { rows } = await executor.query(querySql, [keyHash]);
   const row = rows[0];
   if (!row) {
     return null;
   }
-  if (row.enabled === false) {
+  if (row.enabled !== true) {
     return null;
   }
   if (typeof row.expires_at === 'string' || row.expires_at instanceof Date) {
     const expMs = new Date(row.expires_at).getTime();
-    if (Number.isFinite(expMs) && expMs <= Date.now()) {
+    if (!Number.isFinite(expMs) || expMs <= Date.now()) {
       return null;
     }
   }
@@ -195,11 +181,11 @@ async function lookupApiKeyPrincipal(
   }
 
   let roles: ProdRole[] = ['member'];
-  let readOnly = false;
+  let readOnly = isReadOnlyApiKeyPermissions(row.permissions);
   if (typeof row.permissions === 'string') {
     try {
       const parsed = JSON.parse(row.permissions) as Record<string, unknown>;
-      if (parsed.readOnly === true) {
+      if (readOnly || parsed.readOnly === true) {
         readOnly = true;
         roles = ['viewer'];
       } else if (Array.isArray(parsed.roles)) {
@@ -212,7 +198,7 @@ async function lookupApiKeyPrincipal(
         }
       }
     } catch {
-      roles = ['member'];
+      return null;
     }
   }
 
@@ -258,7 +244,6 @@ export function createProdAuthGuard(
   options: ProdAuthGuardOptions = {}
 ): RequestHandler {
   const requiredRoles = options.requiredRoles ?? ['member'];
-  const requireWriteAccess = options.requireWriteAccess ?? false;
 
   return async (
     req: AuthenticatedProdRequest,
@@ -278,7 +263,11 @@ export function createProdAuthGuard(
       return;
     }
 
-    let principal: VerifiedPrincipal | null = resolveSessionPrincipal(req);
+    const write =
+      Boolean(options.requireWriteAccess) ||
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    let principal: VerifiedPrincipal | null =
+      req.prodPrincipal ?? resolveSessionPrincipal(req);
 
     if (!principal) {
       const apiKeyHeader = req.header('x-api-key');
@@ -350,17 +339,63 @@ export function createProdAuthGuard(
       return;
     }
 
-    if (principal.actorId !== principal.tenantId) {
+    const claimedActor = req.header('x-actor-id');
+    if (claimedActor && claimedActor !== principal.actorId) {
       sendGuardError(
         res,
         403,
-        'TENANT_MISMATCH',
-        'Cross-tenant or delegated access is forbidden for this endpoint.'
+        'ACTOR_HEADER_MISMATCH',
+        'Actor does not match credentials.'
       );
       return;
     }
-
-    if (requireWriteAccess && principal.apiKeyReadOnly) {
+    if (principal.actorId !== principal.tenantId && !req.prodPrincipal) {
+      const feature = options.feature;
+      if (
+        feature &&
+        ['f05', 'f49', 'f61', 'f64'].includes(feature) &&
+        principal.authMethod === 'session' &&
+        !req.header('x-api-key') &&
+        hasRequiredRole(principal.roles, ['coach'])
+      ) {
+        try {
+          const client = await getClient(principal.tenantId, principal.actorId);
+          try {
+            const result = await client.query<{ allowed: boolean }>(
+              'SELECT public.r14_has_delegation($1,$2,$3) AS allowed',
+              [principal.tenantId, feature, write]
+            );
+            if (result.rows[0]?.allowed === true) {
+              req.prodPrincipal = principal;
+            }
+          } finally {
+            client.release();
+          }
+        } catch {
+          sendGuardError(
+            res,
+            503,
+            'DELEGATION_UNAVAILABLE',
+            'Cannot verify access.'
+          );
+          return;
+        }
+      }
+      if (!req.prodPrincipal) {
+        sendGuardError(
+          res,
+          403,
+          'TENANT_MISMATCH',
+          'Cross-tenant or delegated access is forbidden for this endpoint.'
+        );
+        return;
+      }
+    }
+    if (
+      write &&
+      (principal.apiKeyReadOnly ||
+        !hasRequiredRole(principal.roles, ['member']))
+    ) {
       sendGuardError(
         res,
         403,
@@ -383,6 +418,6 @@ export function createProdAuthGuard(
     req.prodPrincipal = principal;
     req.authenticatedUserId = principal.actorId;
     req.activeUserId = principal.tenantId;
-    next();
+    withFixedActor(principal.actorId, next);
   };
 }

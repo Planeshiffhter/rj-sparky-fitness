@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createProdAuthGuard } from '../../middleware/prodAuthGuard.js';
+import { admitFeature } from '../../core/prod/tenantAdmission.js';
 import type { Express, Router } from 'express';
 
 interface ProdV2RouteSpec {
@@ -594,7 +596,14 @@ function resolveRouterFromModule(mod: Record<string, unknown>): Router | null {
  */
 export async function registerProdV2Routes(app: Express): Promise<number> {
   const routesDir = path.dirname(fileURLToPath(import.meta.url));
-  let mountedCount = 0;
+  const features: string[] = [];
+  app.get(
+    '/api/v2/fitness-workbenches',
+    createProdAuthGuard({ requiredRoles: ['viewer'] }),
+    (_req, res) => {
+      res.json({ features });
+    }
+  );
 
   for (const spec of PROD_V2_ROUTE_SPECS) {
     const jsPath = path.join(routesDir, spec.moduleFile);
@@ -602,19 +611,23 @@ export async function registerProdV2Routes(app: Express): Promise<number> {
     if (!fs.existsSync(jsPath) && !fs.existsSync(tsPath)) {
       continue;
     }
-    const loaded = (await import(`./${spec.moduleFile}`)) as Record<
-      string,
-      unknown
-    >;
+    const url = pathToFileURL(fs.existsSync(jsPath) ? jsPath : tsPath);
+    const loaded = (await import(url.href)) as Record<string, unknown>;
     const router = resolveRouterFromModule(loaded);
     if (!router) {
-      continue;
+      throw new Error(`No router exported by ${spec.moduleFile}`);
     }
+    const feature = spec.moduleFile.slice(0, 3);
+    const authorize = createProdAuthGuard({
+      feature,
+      requiredRoles: ['viewer'],
+    });
+    const admit = admitFeature(feature);
     for (const mountPath of spec.mountPaths) {
-      app.use(mountPath, router);
+      app.use(mountPath, authorize, admit, router);
     }
-    mountedCount += 1;
+    features.push(feature);
   }
 
-  return mountedCount;
+  return features.length;
 }

@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 // Load repository-root .env file before tests compile/run
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
+dotenv.config({ path: path.resolve(import.meta.dirname, '../.env') });
 
 // Deterministic-per-run fallbacks for secrets the test process needs when no
 // repo-root .env / CI secret is present. Generated fresh each run with
@@ -21,7 +21,7 @@ const testBetterAuthSecret =
 export default defineConfig({
   resolve: {
     alias: {
-      '@workspace/shared': path.resolve(__dirname, '../shared/src'),
+      '@workspace/shared': path.resolve(import.meta.dirname, '../shared/src'),
     },
   },
   test: {

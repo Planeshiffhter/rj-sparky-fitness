@@ -155,3 +155,9 @@ If someone else still uses the item — they have logged it, or it sits in their
 ### 7. Meal-to-Meal Composition
 
 A meal's ingredient list can link another reusable meal (e.g. a sauce or side) instead of a plain food. Linking a sub-meal into a parent meal requires the same library access to the sub-meal that reading it directly would require — you cannot link a sub-meal you cannot otherwise view. This check applies independently of, and in addition to, owning the parent meal.
+
+### Fitness workbenches
+
+Opening a shared profile does not unlock another person's fitness workbenches. The web directory lists the signed-in user's own workbenches. A group becomes available when the server has all five services in that group. An incomplete group cannot submit a form.
+
+A coach using an authorized client profile also needs a specific grant for the coach portal, trainer roster, progress exports or video check-ins. A read grant cannot change a record. A denial overrides an allowance. Removing the grant takes effect on the next checked request. Family sharing by itself does not grant access to the private vault, consent ledger, employer reports or other people's plans.

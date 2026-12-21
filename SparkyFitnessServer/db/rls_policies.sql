@@ -195,7 +195,53 @@ BEGIN
     'rj_sparky_fitness_installed_extensions_f32',
     'rj_sparky_fitness_i18n_override_bundles_f33',
     'rj_sparky_fitness_mobile_sync_cursors_f34',
-    'rj_sparky_fitness_autonomous_agent_runs_f35'
+    'rj_sparky_fitness_autonomous_agent_runs_f35',
+    'rj_sparky_fitness_regional_shard_directory_f36',
+    'rj_sparky_fitness_ecosystem_federation_links_f37',
+    'rj_sparky_fitness_standalone_web_profiles_f38',
+    'rj_sparky_fitness_desktop_sync_sessions_f39',
+    'rj_sparky_fitness_platform_integration_bindings_f40',
+    'rj_sparky_fitness_kalman_tdee_estimates_f41',
+    'rj_sparky_fitness_wearable_hub_syncs_f42',
+    'rj_sparky_fitness_readiness_strain_scores_f43',
+    'rj_sparky_fitness_barcode_label_scans_f44',
+    'rj_sparky_fitness_multimodal_meal_logs_f45',
+    'rj_sparky_fitness_grocery_meal_plans_f46',
+    'rj_sparky_fitness_hypertrophy_deload_plans_f47',
+    'rj_sparky_fitness_endurance_race_models_f48',
+    'rj_sparky_fitness_trainer_coach_rosters_f49',
+    'rj_sparky_fitness_corporate_challenges_f50',
+    'rj_sparky_fitness_hr_wellness_roi_f51',
+    'rj_sparky_fitness_cycle_synced_plans_f52',
+    'rj_sparky_fitness_healthspan_scores_f53',
+    'rj_sparky_fitness_fhir_r4_exports_f54',
+    'rj_sparky_fitness_offline_sqlite_syncs_f55',
+    'rj_sparky_fitness_cgm_biomarker_overlays_f56',
+    'rj_sparky_fitness_voice_gym_sessions_f57',
+    'rj_sparky_fitness_barbell_form_sessions_f58',
+    'rj_sparky_fitness_cbt_habit_loops_f59',
+    'rj_sparky_fitness_family_pod_plans_f60',
+    'rj_sparky_fitness_client_progress_packs_f61',
+    'rj_sparky_fitness_hris_sso_provisioning_f62',
+    'rj_sparky_fitness_wellness_stipend_ledger_f63',
+    'rj_sparky_fitness_pt_webrtc_sessions_f64',
+    'rj_sparky_fitness_circadian_sleep_plans_f65',
+    'rj_sparky_fitness_fit_wrapped_reels_f66',
+    'rj_sparky_fitness_regional_cuisine_graph_f67',
+    'rj_sparky_fitness_menu_macro_recs_f68',
+    'rj_sparky_fitness_glp1_protein_guard_f69',
+    'rj_sparky_fitness_injury_substitutions_f70',
+    'rj_sparky_fitness_sovereign_packs_f71',
+    'rj_sparky_fitness_retention_experiments_f72',
+    'rj_sparky_fitness_coach_marketplace_f73',
+    'rj_sparky_fitness_wellness_mcp_grants_f74',
+    'rj_sparky_fitness_hydration_sweat_models_f75',
+    'rj_sparky_fitness_whitelabel_gyms_f76',
+    'rj_sparky_fitness_population_benchmarks_f77',
+    'rj_sparky_fitness_ergonomic_microbreaks_f78',
+    'rj_sparky_fitness_openweight_economics_f79',
+    'rj_sparky_fitness_autonomous_nl_exec_f80',
+    'r14_runtime_limits'
   ]::text[])
   LOOP
     EXECUTE 'ALTER TABLE public.' || quote_ident(table_name) || ' ENABLE ROW LEVEL SECURITY;';
@@ -1475,3 +1521,50 @@ CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_openweight_eco
 USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
 CREATE POLICY tenant_isolation_policy ON public.rj_sparky_fitness_autonomous_nl_exec_f80 FOR ALL TO PUBLIC
 USING (tenant_id = authenticated_user_id()) WITH CHECK (tenant_id = authenticated_user_id());
+
+
+-- A delegate must be the signed-in actor, on the selected profile, and have
+-- a grant authored by that profile. A denial or an unevaluated caveat wins.
+-- Policies for grants themselves remain owner-only.
+CREATE OR REPLACE FUNCTION public.r14_has_delegation(target uuid, feature_id text, writing boolean)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $fn$
+  SELECT target = public.current_user_id()
+     AND feature_id IN ('f05', 'f49', 'f61', 'f64')
+     AND COALESCE(bool_or(effect = 'allow' AND caveat = '{}'::jsonb AND
+                  (relation = 'write' OR (NOT writing AND relation = 'read'))), false)
+     AND NOT COALESCE(bool_or(effect = 'deny'), false)
+  FROM public.r14_f09_rebac_policies
+  WHERE tenant_id = target AND subject_id = public.authenticated_user_id()::text
+    AND object_type = 'fitness_feature' AND object_id = feature_id
+    AND subject_type = 'user' AND created_by = target
+    AND relation IN ('read', 'write') AND status = 'active' AND deleted_at IS NULL;
+$fn$;
+
+CREATE POLICY tenant_isolation_policy ON public.r14_runtime_limits FOR ALL
+  USING (tenant_id = authenticated_user_id() OR public.r14_has_delegation(tenant_id, feature, false))
+  WITH CHECK (tenant_id = authenticated_user_id() OR public.r14_has_delegation(tenant_id, feature, false));
+CREATE POLICY r14_grant_read ON public.r14_f05_coach_client_portals FOR SELECT
+  USING (public.r14_has_delegation(tenant_id, 'f05', false));
+CREATE POLICY r14_grant_write ON public.r14_f05_coach_client_portals FOR ALL
+  USING (public.r14_has_delegation(tenant_id, 'f05', true))
+  WITH CHECK (public.r14_has_delegation(tenant_id, 'f05', true));
+CREATE POLICY r14_grant_read ON public.r14_f05_portal_policies FOR SELECT
+  USING (public.r14_has_delegation(tenant_id, 'f05', false));
+CREATE POLICY r14_grant_write ON public.r14_f05_portal_policies FOR ALL
+  USING (public.r14_has_delegation(tenant_id, 'f05', true))
+  WITH CHECK (public.r14_has_delegation(tenant_id, 'f05', true));
+CREATE POLICY r14_grant_read ON public.rj_sparky_fitness_trainer_coach_rosters_f49 FOR SELECT
+  USING (public.r14_has_delegation(tenant_id, 'f49', false));
+CREATE POLICY r14_grant_write ON public.rj_sparky_fitness_trainer_coach_rosters_f49 FOR ALL
+  USING (public.r14_has_delegation(tenant_id, 'f49', true))
+  WITH CHECK (public.r14_has_delegation(tenant_id, 'f49', true));
+CREATE POLICY r14_grant_read ON public.rj_sparky_fitness_client_progress_packs_f61 FOR SELECT
+  USING (public.r14_has_delegation(tenant_id, 'f61', false));
+CREATE POLICY r14_grant_write ON public.rj_sparky_fitness_client_progress_packs_f61 FOR ALL
+  USING (public.r14_has_delegation(tenant_id, 'f61', true))
+  WITH CHECK (public.r14_has_delegation(tenant_id, 'f61', true));
+CREATE POLICY r14_grant_read ON public.rj_sparky_fitness_pt_webrtc_sessions_f64 FOR SELECT
+  USING (public.r14_has_delegation(tenant_id, 'f64', false));
+CREATE POLICY r14_grant_write ON public.rj_sparky_fitness_pt_webrtc_sessions_f64 FOR ALL
+  USING (public.r14_has_delegation(tenant_id, 'f64', true))
+  WITH CHECK (public.r14_has_delegation(tenant_id, 'f64', true));

@@ -17,6 +17,7 @@ export const R14F71SovereignPackSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F72RetentionExperimentSchema = z.object({
@@ -35,6 +36,7 @@ export const R14F72RetentionExperimentSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F73CoachMarketplaceSchema = z.object({
@@ -55,6 +57,7 @@ export const R14F73CoachMarketplaceSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F74WellnessMcpGrantSchema = z.object({
@@ -74,6 +77,7 @@ export const R14F74WellnessMcpGrantSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F75HydrationSweatModelSchema = z.object({
@@ -93,6 +97,7 @@ export const R14F75HydrationSweatModelSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F71SovereignPack = z.infer<typeof R14F71SovereignPackSchema>;

@@ -17,6 +17,7 @@ export const R14F46GroceryMealPlanSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F47HypertrophyDeloadPlanSchema = z.object({
@@ -37,6 +38,7 @@ export const R14F47HypertrophyDeloadPlanSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F48EnduranceRaceModelSchema = z.object({
@@ -59,6 +61,7 @@ export const R14F48EnduranceRaceModelSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F49TrainerCoachRosterSchema = z.object({
@@ -77,6 +80,7 @@ export const R14F49TrainerCoachRosterSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F50CorporateChallengeSchema = z.object({
@@ -96,6 +100,7 @@ export const R14F50CorporateChallengeSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F46GroceryMealPlan = z.infer<typeof R14F46GroceryMealPlanSchema>;

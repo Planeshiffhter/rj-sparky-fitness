@@ -99,6 +99,9 @@ const GoalsSettings = lazyWithChunkRecovery(
 const Settings = lazyWithChunkRecovery(
   () => import('./pages/Settings/SettingsPage')
 );
+const WorkbenchAccess = lazyWithChunkRecovery(
+  () => import('./pages/ProdWorkbench/WorkbenchAccess')
+);
 const Batch1ProdWorkbenchPage = lazyWithChunkRecovery(
   () => import('./pages/ProdWorkbench/Batch1ProdWorkbenchPage')
 );
@@ -576,83 +579,152 @@ const router = createBrowserRouter([
             ErrorBoundary: RouteErrorBoundary,
           },
           {
+            path: 'prod',
+            Component: WorkbenchAccess,
+            ErrorBoundary: RouteErrorBoundary,
+          },
+          {
             path: 'prod/batch-1',
-            Component: Batch1ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={1}>
+                <Batch1ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-2',
-            Component: Batch2ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={2}>
+                <Batch2ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-3',
-            Component: Batch3ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={3}>
+                <Batch3ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-4',
-            Component: Batch4ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={4}>
+                <Batch4ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-5',
-            Component: Batch5ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={5}>
+                <Batch5ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-6',
-            Component: Batch6ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={6}>
+                <Batch6ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-7',
-            Component: Batch7ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={7}>
+                <Batch7ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-8',
-            Component: Batch8ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={8}>
+                <Batch8ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-9',
-            Component: Batch9ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={9}>
+                <Batch9ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-10',
-            Component: Batch10ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={10}>
+                <Batch10ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-11',
-            Component: Batch11ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={11}>
+                <Batch11ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-12',
-            Component: Batch12ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={12}>
+                <Batch12ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-13',
-            Component: Batch13ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={13}>
+                <Batch13ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-14',
-            Component: Batch14ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={14}>
+                <Batch14ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-15',
-            Component: Batch15ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={15}>
+                <Batch15ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {
             path: 'prod/batch-16',
-            Component: Batch16ProdWorkbenchPage,
+            element: (
+              <WorkbenchAccess batch={16}>
+                <Batch16ProdWorkbenchPage />
+              </WorkbenchAccess>
+            ),
             ErrorBoundary: RouteErrorBoundary,
           },
           {

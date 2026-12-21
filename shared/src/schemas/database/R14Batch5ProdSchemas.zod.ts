@@ -16,6 +16,7 @@ export const R14F21PerfBenchmarkRunSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F22CrdtSnapshotSchema = z.object({
@@ -34,6 +35,7 @@ export const R14F22CrdtSnapshotSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F23ReportScheduleSchema = z.object({
@@ -51,6 +53,7 @@ export const R14F23ReportScheduleSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F24DocumentExportJobSchema = z.object({
@@ -67,6 +70,7 @@ export const R14F24DocumentExportJobSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F25ExperimentAssignmentSchema = z.object({
@@ -85,6 +89,7 @@ export const R14F25ExperimentAssignmentSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F21PerfBenchmarkRun = z.infer<

@@ -15,6 +15,7 @@ export const R14F26CommsDeliveryLogSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F27EnterpriseScimSyncSchema = z.object({
@@ -33,6 +34,7 @@ export const R14F27EnterpriseScimSyncSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F28GraphSyncEntitySchema = z.object({
@@ -50,6 +52,7 @@ export const R14F28GraphSyncEntitySchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F29AudioMediaSessionSchema = z.object({
@@ -67,6 +70,7 @@ export const R14F29AudioMediaSessionSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F30OcrExtractionJobSchema = z.object({
@@ -84,6 +88,7 @@ export const R14F30OcrExtractionJobSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F26CommsDeliveryLog = z.infer<

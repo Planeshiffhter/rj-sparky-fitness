@@ -16,6 +16,7 @@ export const R14F36RegionalShardDirectorySchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F37EcosystemFederationLinkSchema = z.object({
@@ -32,6 +33,7 @@ export const R14F37EcosystemFederationLinkSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F38StandaloneWebProfileSchema = z.object({
@@ -50,6 +52,7 @@ export const R14F38StandaloneWebProfileSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F39DesktopSyncSessionSchema = z.object({
@@ -68,6 +71,7 @@ export const R14F39DesktopSyncSessionSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F40PlatformIntegrationBindingSchema = z.object({
@@ -91,6 +95,7 @@ export const R14F40PlatformIntegrationBindingSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F36RegionalShardDirectory = z.infer<

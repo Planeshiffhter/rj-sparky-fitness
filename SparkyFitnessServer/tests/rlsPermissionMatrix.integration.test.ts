@@ -32,6 +32,7 @@
  * a database is up.
  */
 import pg from 'pg';
+import { reserve, persistOutcome } from '../core/prod/tenantAdmission.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import exerciseDb from '../models/exercise.js';
@@ -164,6 +165,137 @@ describe.runIf(RUN)('RLS permission matrix', () => {
   });
 
   // ---------------------------------------------------------------------------
+  describe('R14 feature isolation and shared admission', () => {
+    it('merges concurrent idempotency reservations and prevents cross-profile outbox reads and writes', async () => {
+      const insert = `INSERT INTO public.r14_f13_cloudevents_outbox
+        (tenant_id,idempotency_key,payload_hash,event_type,event_source,event_subject,workflow_target,cloudevent_envelope)
+        VALUES ($1,$2,repeat('a',64),'workout.saved','/workouts','1','sync','{"specversion":"1.0"}')
+        ON CONFLICT (tenant_id,idempotency_key) DO NOTHING RETURNING id`;
+      const key = randomUUID();
+      const race = await Promise.all(
+        Array.from({ length: 4 }, async () => {
+          const client = await getClient(OWNER, OWNER);
+          try {
+            return (await client.query(insert, [OWNER, key])).rowCount;
+          } finally {
+            client.release();
+          }
+        })
+      );
+      expect(race.filter((n) => n === 1)).toHaveLength(1);
+      const client = await getClient(OWNER, D.reports);
+      try {
+        expect(
+          (
+            await client.query(
+              'SELECT id FROM public.r14_f13_cloudevents_outbox WHERE tenant_id=$1',
+              [OWNER]
+            )
+          ).rowCount
+        ).toBe(0);
+        await expect(
+          client.query(insert, [OWNER, randomUUID()])
+        ).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        client.release();
+      }
+    });
+
+    it('allows one explicit read scope, denies writes, rejects an override and honors revocation', async () => {
+      const owner = await getClient(OWNER, OWNER);
+      const coach = await getClient(OWNER, D.diary);
+      const grant = `INSERT INTO public.r14_f09_rebac_policies
+       (tenant_id,created_by,subject_type,subject_id,object_type,object_id,relation,effect,idempotency_key,payload_hash)
+       VALUES ($1,$1,'user',$2,'fitness_feature','f05','read',$3,$4,repeat('b',64)) RETURNING id`;
+      const read = () =>
+        coach.query(
+          'SELECT id FROM public.r14_f05_coach_client_portals WHERE tenant_id=$1',
+          [OWNER]
+        );
+      try {
+        await owner.query(
+          `INSERT INTO public.r14_f05_coach_client_portals
+          (tenant_id,coach_actor_id,portal_name,client_email_hash,coach_notes_ciphertext,coach_notes_iv,coach_notes_auth_tag,grant_signature,idempotency_key)
+          VALUES ($1,$1,'test',repeat('a',64),'cipher','iv','tag',repeat('c',64),$2)`,
+          [OWNER, randomUUID()]
+        );
+        expect((await read()).rowCount).toBe(0);
+        await owner.query(grant, [OWNER, D.diary, 'allow', randomUUID()]);
+        expect((await read()).rowCount).toBe(1);
+        expect(
+          (
+            await coach.query(
+              'UPDATE public.r14_f05_coach_client_portals SET portal_name=$1 WHERE tenant_id=$2',
+              ['other', OWNER]
+            )
+          ).rowCount
+        ).toBe(0);
+        expect(
+          (
+            await coach.query(
+              'SELECT public.r14_has_delegation($1,$2,false) AS allowed',
+              [OWNER, 'f49']
+            )
+          ).rows[0].allowed
+        ).toBe(false);
+        await owner.query(grant, [OWNER, D.diary, 'deny', randomUUID()]);
+        expect((await read()).rowCount).toBe(0);
+        await owner.query(
+          "UPDATE public.r14_f09_rebac_policies SET deleted_at=NOW() WHERE tenant_id=$1 AND object_id='f05'",
+          [OWNER]
+        );
+        expect((await read()).rowCount).toBe(0);
+      } finally {
+        owner.release();
+        coach.release();
+      }
+    });
+
+    it('shares an atomic bucket, rolling failures and explicit degraded state between clients', async () => {
+      const f = 'f80';
+      const calls = await Promise.all(
+        Array.from({ length: 4 }, () => reserve(OWNER, OWNER, f, 1))
+      );
+      expect(calls.some(Boolean)).toBe(true);
+      const client = await getClient(OWNER, OWNER);
+      try {
+        await client.query(
+          "UPDATE public.r14_runtime_limits SET tokens=0,last_refill=clock_timestamp()+interval '1 second' WHERE tenant_id=$1 AND feature=$2",
+          [OWNER, f]
+        );
+        expect(await reserve(OWNER, OWNER, f, 1)).toBeUndefined();
+        await client.query(
+          "UPDATE public.r14_runtime_limits SET last_refill=clock_timestamp()-interval '1 minute' WHERE tenant_id=$1 AND feature=$2",
+          [OWNER, f]
+        );
+        await Promise.all(
+          Array.from({ length: 6 }, () =>
+            persistOutcome(OWNER, OWNER, f, true, true)
+          )
+        );
+        expect(await reserve(OWNER, OWNER, f, 30)).toMatchObject({
+          degraded: true,
+          failures: 5,
+        });
+        expect(await reserve(D.none, D.none, f, 30)).toMatchObject({
+          degraded: false,
+          failures: 0,
+        });
+        await client.query(
+          "UPDATE public.r14_runtime_limits SET failures=ARRAY[clock_timestamp()-interval '31 seconds'] WHERE tenant_id=$1 AND feature=$2",
+          [OWNER, f]
+        );
+        await persistOutcome(OWNER, OWNER, f, false, false);
+        expect(await reserve(OWNER, OWNER, f, 30)).toMatchObject({
+          degraded: false,
+          failures: 0,
+        });
+      } finally {
+        client.release();
+      }
+    });
+  });
+
   // Part A — policy wiring. Asserts EVERY RLS-enabled table is classified into a
   // domain, and that each table's policies reference the expected helper.
   //
@@ -340,6 +472,7 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     challenge_results: 'custom',
     challenge_rule_changes: 'custom',
     challenge_score_queue: 'custom',
+    r14_runtime_limits: 'custom',
     r14_f01_nutrition_logs: 'custom',
     r14_f01_usage_ledger: 'custom',
     r14_f02_workout_plans: 'custom',

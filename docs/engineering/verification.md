@@ -37,3 +37,12 @@ node scripts/ci/verify-pr-evidence.mjs --diff <diff.patch> --test-report /tmp/sp
 ## 3. Master Tracker Safety Rule
 - Master roadmap trackers (`#1` for `R14-F01`–`R14-F40`, `#2` for `R14-F41`–`R14-F80`) MUST NEVER be auto-closed by feature commits or PRs.
 - Always reference trackers with `Part of #1 (<FEATURE_IDs>)` or `Part of #2 (<FEATURE_IDs>)`. Never write `Closes #1`, `Fixes #1`, `Closes #2`, or `Fixes #2`.
+
+## Foundation startup and rollback
+
+Use the same high-entropy SPARKY_FITNESS_SIGNING_SECRET on all replicas. Set it in the deployment secret store before enabling signing. The existing Better Auth or JWT secret is recognized only if the preceding setting is absent. An explicitly blank or short value fails closed. Preserve the historical secret for reading staged legacy data. New AES-GCM writes derive a domain-separated key using HKDF and a fresh nonce. Retain a protected backup and complete re-encryption before retiring a key.
+
+1. Back up data, schema migration records and key versions. Stop writes and exercise recovery in a disposable database. Never run the matrix against user data.
+2. Run the normal server startup migration under its existing advisory lock. The single R14 migration creates the feature tables or upgrades a staged installation that recorded the former batch names. It preserves vault records, outbox attempts and named onboarding steps. An invalid cross-tenant parent reference aborts the transaction. Resolve the bad reference from the source record before retrying.
+3. Run the startup migration a second time. Execute the schema parity and RLS integration suites with the owner and separate non-owner app credentials. Verify all 84 R14 tables have row security enabled. Test the authenticated GET /api/v2/fitness-workbenches response and /prod. The directory may legitimately be empty on a foundation-only server. Test mounted endpoints at both names, including admission failure and an expired grant.
+4. For rollback before commit, let the runner roll back. After commit, stop writes and restore the pre-upgrade snapshot and matching key set together, or deploy a compatible forward migration. Never remove an applied migration record to force a retry. Check outbox delivery receipts before resuming dispatch.

@@ -16,6 +16,7 @@ export const R14F06HabitStreakSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.string().nullable(),
 });
 
 export const R14F07OfflineWorkoutSyncSchema = z.object({
@@ -23,22 +24,27 @@ export const R14F07OfflineWorkoutSyncSchema = z.object({
   tenant_id: z.string().uuid(),
   idempotency_key: z.string().min(1).max(255),
   device_id: z.string().min(1).max(128),
-  workout_title: z.string().min(1).max(200),
-  offline_recorded_at: z.string(),
+  workout_name: z.string().min(1).max(200),
+  recorded_at: z.string(),
   sync_status: z.enum(['queued', 'synced', 'conflict', 'failed', 'deleted']),
   retry_count: z.number().int().min(0),
   version: z.number().int().min(1),
-  payload_json: z.record(z.string(), z.unknown()),
+  offline_payload: z.record(z.string(), z.unknown()),
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  actor_id: z.string().uuid(),
+  client_sequence: z.coerce.number().int().nullable(),
+  conflict_resolution: z.string().nullable(),
+  synced_at: z.string().nullable(),
+  deleted_at: z.string().nullable(),
 });
 
 export const R14F08ZkHealthVaultSchema = z.object({
   id: z.string().uuid(),
   tenant_id: z.string().uuid(),
   idempotency_key: z.string().min(1).max(255),
-  vault_label: z.string().min(1).max(200),
+  record_label: z.string().min(1).max(200),
   capability_scope: z.string().min(1).max(64),
   key_version: z.number().int().min(1),
   ciphertext_b64: z.string().min(1),
@@ -49,6 +55,16 @@ export const R14F08ZkHealthVaultSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  owner_actor_id: z.string().uuid(),
+  record_category: z.enum([
+    'labs',
+    'genomics',
+    'medications',
+    'clinical_notes',
+    'biometrics',
+    'other',
+  ]),
+  deleted_at: z.string().nullable(),
 });
 
 export const R14F09RebacPolicySchema = z.object({
@@ -60,12 +76,16 @@ export const R14F09RebacPolicySchema = z.object({
   relation: z.string().min(1).max(64),
   subject_id: z.string().min(1).max(128),
   effect: z.enum(['allow', 'deny']),
-  status: z.enum(['active', 'revoked', 'deleted']),
+  status: z.enum(['active', 'inactive', 'archived', 'revoked', 'deleted']),
   version: z.number().int().min(1),
   payload_json: z.record(z.string(), z.unknown()),
-  audit_checksum: z.string().length(64),
+  payload_hash: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  subject_type: z.string(),
+  caveat: z.record(z.string(), z.unknown()),
+  created_by: z.string().uuid(),
+  deleted_at: z.string().nullable(),
 });
 
 export const R14F10AiRoutingTraceSchema = z.object({
@@ -74,7 +94,7 @@ export const R14F10AiRoutingTraceSchema = z.object({
   idempotency_key: z.string().min(1).max(255),
   task_type: z.string().min(1).max(64),
   selected_model: z.string().min(1).max(128),
-  dlp_redactions_count: z.number().int().min(0),
+  pii_redaction_count: z.number().int().min(0),
   estimated_cost_microusd: z.number().int().min(0),
   latency_budget_ms: z.number().int().positive(),
   status: z.enum(['routed', 'fallback', 'blocked', 'deleted']),
@@ -83,6 +103,12 @@ export const R14F10AiRoutingTraceSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  degraded_fallback: z.boolean(),
+  max_cost_microusd: z.coerce.number().int().nullable(),
+  metadata_json: z.record(z.string(), z.unknown()),
+  pii_categories: z.array(z.string()),
+  sanitized_prompt: z.string().nullable(),
+  deleted_at: z.string().nullable(),
 });
 
 export type R14F06HabitStreak = z.infer<typeof R14F06HabitStreakSchema>;

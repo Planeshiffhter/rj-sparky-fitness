@@ -18,6 +18,7 @@ export const R14F66FitWrappedReelSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F67RegionalCuisineGraphSchema = z.object({
@@ -37,6 +38,7 @@ export const R14F67RegionalCuisineGraphSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F68MenuMacroRecSchema = z.object({
@@ -56,6 +58,7 @@ export const R14F68MenuMacroRecSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F69Glp1ProteinGuardSchema = z.object({
@@ -74,6 +77,7 @@ export const R14F69Glp1ProteinGuardSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F70InjurySubstitutionSchema = z.object({
@@ -94,6 +98,7 @@ export const R14F70InjurySubstitutionSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F66FitWrappedReel = z.infer<typeof R14F66FitWrappedReelSchema>;

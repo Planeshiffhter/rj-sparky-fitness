@@ -15,6 +15,7 @@ export const R14F31DeploymentReleaseMetaSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F32InstalledExtensionSchema = z.object({
@@ -31,6 +32,7 @@ export const R14F32InstalledExtensionSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F33I18nOverrideBundleSchema = z.object({
@@ -48,6 +50,7 @@ export const R14F33I18nOverrideBundleSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F34MobileSyncCursorSchema = z.object({
@@ -65,6 +68,7 @@ export const R14F34MobileSyncCursorSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F35AutonomousAgentRunSchema = z.object({
@@ -82,6 +86,7 @@ export const R14F35AutonomousAgentRunSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F31DeploymentReleaseMeta = z.infer<

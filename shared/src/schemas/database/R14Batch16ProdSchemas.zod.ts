@@ -19,6 +19,7 @@ export const R14F76WhiteLabelGymSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F77PopulationBenchmarkSchema = z.object({
@@ -38,6 +39,7 @@ export const R14F77PopulationBenchmarkSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F78ErgonomicMicrobreakSchema = z.object({
@@ -56,6 +58,7 @@ export const R14F78ErgonomicMicrobreakSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F79OpenWeightEconomicsSchema = z.object({
@@ -75,6 +78,7 @@ export const R14F79OpenWeightEconomicsSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export const R14F80AutonomousNlExecSchema = z.object({
@@ -100,6 +104,7 @@ export const R14F80AutonomousNlExecSchema = z.object({
   audit_checksum: z.string().length(64),
   created_at: z.string(),
   updated_at: z.string(),
+  deleted_at: z.coerce.date().nullable(),
 });
 
 export type R14F76WhiteLabelGym = z.infer<typeof R14F76WhiteLabelGymSchema>;
