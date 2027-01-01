@@ -1,3 +1,4 @@
+import { useInstalledTabs } from '@/hooks/Prod/useInstalledTabs';
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import {
@@ -18,6 +19,7 @@ const FEATURE_TABS: ReadonlyArray<{
 ];
 
 export const Batch1ProdWorkbenchPage: React.FC = () => {
+  const tabs = useInstalledTabs(FEATURE_TABS);
   const { t } = useTranslation();
   const {
     activeTab,
@@ -49,7 +51,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
     addPortal,
     togglePortalArchive,
     removePortal,
-  } = useBatch1ProdWorkbench();
+  } = useBatch1ProdWorkbench(tabs[0]?.id);
 
   const [foodName, setFoodName] = useState<string>('');
   const [calories, setCalories] = useState('');
@@ -166,7 +168,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
         aria-label="Batch 1 Features"
         className="flex flex-wrap gap-2"
       >
-        {FEATURE_TABS.map((tab) => (
+        {tabs.map((tab) => (
           <button
             key={tab.id}
             role="tab"

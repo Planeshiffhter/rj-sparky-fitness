@@ -323,3 +323,6 @@ export function createF01NutritionLoggerRouter(
 }
 
 export default createF01NutritionLoggerRouter();
+
+// This feature can render independently on a partially installed workbench.
+export const standaloneWorkbench = true;

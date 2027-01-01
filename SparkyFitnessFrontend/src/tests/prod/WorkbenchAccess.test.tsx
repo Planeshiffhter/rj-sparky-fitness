@@ -66,3 +66,20 @@ it('renders a ready deep link', async () => {
   expect(await screen.findByText('Installed tools')).toBeInTheDocument();
   expect(getCatalog).toHaveBeenCalledWith('/v2/fitness-workbenches');
 });
+
+it('offers individually ready routes without exposing incomplete sibling groups', async () => {
+  getCatalog.mockResolvedValue({
+    features: ['f01', 'f09'],
+    standalone: ['f01', 'f06'],
+  });
+  openPage();
+  const links = await screen.findAllByRole('link');
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveAttribute('href', '/prod/batch-1');
+});
+it('ignores a standalone advertisement for a missing route', async () => {
+  getCatalog.mockResolvedValue({ features: ['f03'], standalone: ['f01'] });
+  openPage(1);
+  expect(await screen.findByText('workbench.unavailable')).toBeInTheDocument();
+  expect(screen.queryByText('Installed tools')).toBeNull();
+});
