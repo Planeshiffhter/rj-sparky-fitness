@@ -1,4 +1,5 @@
 import { createOnce } from '../../core/prod/createOnce.js';
+import { barcodeValueSchema } from '@workspace/shared';
 import { randomUUID } from 'node:crypto';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
@@ -16,7 +17,13 @@ import {
 import { F01NutritionRepository } from '../../core/ai/f01NutritionRepository.js';
 
 export const F01CreateNutritionLogSchema = z.object({
-  barcode: z.string().trim().max(64).nullable().optional(),
+  barcode: barcodeValueSchema.nullable().optional(),
+  diary: z
+    .object({
+      day: z.iso.date(),
+      meal: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']),
+    })
+    .optional(),
   meal_name: z.string().trim().min(1).max(255),
   calories: z.number().nonnegative().max(25000),
   protein_g: z.number().nonnegative().max(1000),
@@ -79,6 +86,15 @@ export function createF01NutritionLoggerRouter(
       return;
     }
 
+    if (resilience.isTenantDegraded(tenantId)) {
+      res.status(503).json({
+        error: {
+          code: 'NUTRITION_UNAVAILABLE',
+          message: 'Meal logging temporarily unavailable.',
+        },
+      });
+      return;
+    }
     const parsed = F01CreateNutritionLogSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -99,14 +115,12 @@ export function createF01NutritionLoggerRouter(
         ...parsed.data,
       });
       if (idempotencyKey.length > 255) {
-        res
-          .status(400)
-          .json({
-            error: {
-              code: 'INVALID_IDEMPOTENCY_KEY',
-              message: 'Key exceeds 255 characters.',
-            },
-          });
+        res.status(400).json({
+          error: {
+            code: 'INVALID_IDEMPOTENCY_KEY',
+            message: 'Key exceeds 255 characters.',
+          },
+        });
         return;
       }
       const { record: created, replayed } = await createOnce(
@@ -123,19 +137,18 @@ export function createF01NutritionLoggerRouter(
             fatG: parsed.data.fat_g,
             tokensConsumed: parsed.data.tokens_consumed,
             payloadJson: parsed.data.metadata ?? {},
+            diary: parsed.data.diary,
             auditChecksum: checksum,
           }),
         () => repo.findByIdempotencyKey(tenantId, idempotencyKey, checksum)
       );
       if (!created) {
-        res
-          .status(409)
-          .json({
-            error: {
-              code: 'IDEMPOTENCY_CONFLICT',
-              message: 'Key belongs to a different or deleted record.',
-            },
-          });
+        res.status(409).json({
+          error: {
+            code: 'IDEMPOTENCY_CONFLICT',
+            message: 'Key belongs to a different or deleted record.',
+          },
+        });
         return;
       }
 
@@ -159,14 +172,12 @@ export function createF01NutritionLoggerRouter(
       });
     } catch {
       resilience.recordFailure(tenantId);
-      res
-        .status(503)
-        .json({
-          error: {
-            code: 'NUTRITION_STORAGE_UNAVAILABLE',
-            message: 'Unable to store meal.',
-          },
-        });
+      res.status(503).json({
+        error: {
+          code: 'NUTRITION_STORAGE_UNAVAILABLE',
+          message: 'Unable to store meal.',
+        },
+      });
     }
   };
 

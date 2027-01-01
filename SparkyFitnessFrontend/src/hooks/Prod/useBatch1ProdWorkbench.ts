@@ -151,22 +151,30 @@ export function useBatch1ProdWorkbench() {
   }, []);
 
   const addNutrition = useCallback(
-    async (foodName: string, calories: number) => {
+    async (
+      foodName: string,
+      calories: number,
+      macros: {
+        protein_g: number;
+        carbs_g: number;
+        fat_g: number;
+        barcode?: string;
+        diary?: { day: string; meal: string };
+      }
+    ) => {
       setErrorMessage(null);
       setSuccessMessage(null);
       try {
         const created = await createNutritionLog(
           {
-            food_name: foodName,
+            meal_name: foodName,
             calories,
-            protein_g: 30,
-            carbs_g: 40,
-            fat_g: 12,
+            ...macros,
           },
           makeIdempotencyKey('f01')
         );
         setNutritionLogs((prev) => [created, ...prev]);
-        setSuccessMessage(`Logged nutrition entry "${created.food_name}".`);
+        setSuccessMessage(`Logged nutrition entry "${created.meal_name}".`);
         return true;
       } catch (err) {
         setErrorMessage(formatErrorMessage(err));
@@ -185,7 +193,7 @@ export function useBatch1ProdWorkbench() {
       setNutritionLogs((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item))
       );
-      setSuccessMessage(`Updated "${updated.food_name}".`);
+      setSuccessMessage(`Updated "${updated.meal_name}".`);
     } catch (err) {
       setErrorMessage(formatErrorMessage(err));
     }

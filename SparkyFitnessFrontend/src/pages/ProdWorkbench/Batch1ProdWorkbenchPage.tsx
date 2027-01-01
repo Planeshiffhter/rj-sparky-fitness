@@ -1,3 +1,5 @@
+import { lookupMealBarcode } from '@/api/Prod/batch1ProdApi';
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import {
   type FeatureTabId,
@@ -17,6 +19,7 @@ const FEATURE_TABS: ReadonlyArray<{
 ];
 
 export const Batch1ProdWorkbenchPage: React.FC = () => {
+  const { t } = useTranslation();
   const {
     activeTab,
     loading,
@@ -48,7 +51,35 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
   } = useBatch1ProdWorkbench();
 
   const [foodName, setFoodName] = useState<string>('');
-  const [calories, setCalories] = useState<string>('420');
+  const [calories, setCalories] = useState('');
+  const [protein, setProtein] = useState('');
+  const [fat, setFat] = useState('');
+  const [carbs, setCarbs] = useState('');
+  const [barcode, setBarcode] = useState('');
+  const [meal, setMeal] = useState('breakfast');
+  const [day, setDay] = useState('');
+  const [missing, setMissing] = useState(false);
+  const latest = React.useRef(0);
+  const lookup = async () => {
+    const request = ++latest.current;
+    setMissing(false);
+    try {
+      const food = await lookupMealBarcode(barcode);
+      if (request !== latest.current) return;
+      if (!food) {
+        setMissing(true);
+        return;
+      }
+      setFoodName(food.name);
+      const source = food.default_variant;
+      setCalories(String(source.calories));
+      setProtein(String(source.protein));
+      setCarbs(String(source.carbs));
+      setFat(String(source.fat));
+    } catch {
+      if (request === latest.current) setMissing(true);
+    }
+  };
   const [planName, setPlanName] = useState<string>('');
   const [planGoal, setPlanGoal] = useState<string>('hypertrophy');
   const [wearableProvider, setWearableProvider] = useState<string>('garmin');
@@ -149,15 +180,114 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
             onSubmit={(e) => {
               e.preventDefault();
               if (!foodName.trim()) return;
-              void addNutrition(foodName.trim(), Number(calories) || 0).then(
-                (ok) => {
-                  if (ok) setFoodName('');
+              ++latest.current;
+              void addNutrition(foodName.trim(), Number(calories), {
+                protein_g: Number(protein),
+                fat_g: Number(fat),
+                carbs_g: Number(carbs),
+                barcode: barcode || undefined,
+                diary: day ? { day, meal } : undefined,
+              }).then((ok) => {
+                if (ok) {
+                  setFoodName('');
+                  setBarcode('');
+                  setCalories('');
+                  setCarbs('');
+                  setFat('');
+                  setProtein('');
+                  setMissing(false);
                 }
-              );
+              });
             }}
             className="flex flex-wrap gap-2"
           >
             <input
+              aria-label={t('workbench.feature1.barcode', 'Barcode')}
+              value={barcode}
+              pattern="[0-9]{8,14}"
+              onChange={(e) => {
+                latest.current++;
+                setBarcode(e.target.value);
+                setMissing(false);
+              }}
+            />
+            <button type="button" onClick={() => void lookup()}>
+              {t('workbench.feature1.lookup', 'Look up food')}
+            </button>
+            {missing && (
+              <p role="alert">
+                {t(
+                  'workbench.feature1.missing',
+                  'No verified barcode match. Review the code or enter a meal manually.'
+                )}
+              </p>
+            )}
+            <label>
+              {t('workbench.feature1.protein', 'Protein (g)')}
+              <input
+                type="number"
+                min="0"
+                max="1000"
+                step="0.01"
+                required
+                value={protein}
+                onChange={(e) => setProtein(e.target.value)}
+              />
+            </label>
+            <label>
+              {t('workbench.feature1.carbs', 'Carbohydrate (g)')}
+              <input
+                type="number"
+                min="0"
+                max="2000"
+                step="0.01"
+                required
+                value={carbs}
+                onChange={(e) => setCarbs(e.target.value)}
+              />
+            </label>
+            <label>
+              {t('workbench.feature1.fat', 'Fat (g)')}
+              <input
+                type="number"
+                min="0"
+                max="1000"
+                step="0.01"
+                required
+                value={fat}
+                onChange={(e) => setFat(e.target.value)}
+              />
+            </label>
+            <label>
+              {t('workbench.feature1.date', 'Diary date (optional)')}
+              <input
+                type="date"
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+              />
+            </label>
+            {day && (
+              <select
+                aria-label={t('workbench.feature1.meal', 'Meal')}
+                value={meal}
+                onChange={(e) => setMeal(e.target.value)}
+              >
+                <option value="breakfast">
+                  {t('workbench.feature1.breakfast', 'Breakfast')}
+                </option>
+                <option value="lunch">
+                  {t('workbench.feature1.lunch', 'Lunch')}
+                </option>
+                <option value="dinner">
+                  {t('workbench.feature1.dinner', 'Dinner')}
+                </option>
+                <option value="snacks">
+                  {t('workbench.feature1.snacks', 'Snacks')}
+                </option>
+              </select>
+            )}
+            <input
+              required
               aria-label="Food name"
               placeholder="Food name"
               value={foodName}
@@ -166,6 +296,10 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
             />
             <input
               aria-label="Calories"
+              min="0"
+              max="25000"
+              step="0.01"
+              required
               type="number"
               value={calories}
               onChange={(e) => setCalories(e.target.value)}
@@ -191,7 +325,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
                   className="flex items-center justify-between rounded border p-3 text-sm"
                 >
                   <span>
-                    <strong>{log.food_name}</strong> — {String(log.calories)}{' '}
+                    <strong>{log.meal_name}</strong> — {String(log.calories)}{' '}
                     kcal (v
                     {String(log.version)})
                   </span>

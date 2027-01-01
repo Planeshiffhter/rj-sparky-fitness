@@ -1,3 +1,4 @@
+import { getClient } from '../db/poolManager.js';
 import { F01NutritionRepository } from '../core/ai/f01NutritionRepository.js';
 import {
   databaseSuite,
@@ -70,6 +71,53 @@ function buildTestApp() {
 }
 databaseSuite('R14-F01 AI Macro & Barcode Nutrition Logger', () => {
   useFeatureTenants();
+  it('keeps the reviewed meal and diary snapshot aligned through edit, deletion and replay', async () => {
+    const { app } = buildTestApp();
+    const url = '/api/v2/nutrition-logger/logs';
+    const data = {
+      meal_name: 'Oats',
+      calories: 220,
+      protein_g: 8,
+      carbs_g: 40,
+      fat_g: 3,
+      diary: { day: '2026-12-21', meal: 'breakfast' },
+    };
+    const save = () =>
+      request(app)
+        .post(url)
+        .set('x-api-key', API_KEY_A)
+        .set('Idempotency-Key', 'diary')
+        .send(data);
+    const first = await save();
+    expect(first.status).toBe(201);
+    const id = String(first.body.data.id);
+    const db = await getClient(TENANT_A);
+    const read = async () =>
+      (
+        await db.query(
+          "SELECT food_name,calories::int AS calories FROM public.food_entries WHERE user_id=$1 AND source='nutrition_logger' AND source_id=$2",
+          [TENANT_A, id]
+        )
+      ).rows;
+    try {
+      expect((await save()).status).toBe(200);
+      expect(await read()).toEqual([{ food_name: 'Oats', calories: 220 }]);
+      await request(app)
+        .patch(url + '/' + id)
+        .set('x-api-key', API_KEY_A)
+        .send({ expected_version: 1, calories: 215, meal_name: 'Porridge' })
+        .expect(200);
+      expect(await read()).toEqual([{ food_name: 'Porridge', calories: 215 }]);
+      await request(app)
+        .delete(url + '/' + id)
+        .set('x-api-key', API_KEY_A)
+        .expect(200);
+      expect(await read()).toEqual([]);
+      expect((await save()).status).toBe(409);
+    } finally {
+      db.release();
+    }
+  });
   it('returns one creation, a matching concurrent replay and a conflict on a changed request', async () => {
     const { app } = buildTestApp();
     const data = {

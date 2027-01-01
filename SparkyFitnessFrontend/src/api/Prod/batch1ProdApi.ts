@@ -1,3 +1,4 @@
+import { barcodeAlternativesResponseSchema } from '@workspace/shared';
 export interface ProdHealthResponse {
   status: string;
   degraded?: boolean;
@@ -6,7 +7,7 @@ export interface ProdHealthResponse {
 
 export interface NutritionLogRecord {
   id: string;
-  food_name: string;
+  meal_name: string;
   barcode?: string | null;
   calories: number;
   protein_g: number;
@@ -164,6 +165,21 @@ function extractItem<T>(payload: unknown): T {
 }
 
 // R14-F01: AI Macro & Barcode Nutrition Logger
+export async function lookupMealBarcode(code: string) {
+  const payload = await requestJson<unknown>(
+    '/api/v2/foods/barcode/' + encodeURIComponent(code) + '/alternatives'
+  );
+  const parsed = barcodeAlternativesResponseSchema.parse(payload);
+  const candidate = parsed.results.find(
+    (item) =>
+      item.status === 'found' &&
+      item.food &&
+      (!item.food.barcode ||
+        item.food.barcode.replace(/^0(?=\d{12}$)/, '') ===
+          code.replace(/^0(?=\d{12}$)/, ''))
+  );
+  return candidate?.food ?? null;
+}
 const F01_BASE = '/api/v2/nutrition-logger';
 
 export async function getNutritionHealth(): Promise<ProdHealthResponse> {
@@ -181,8 +197,9 @@ export async function listNutritionLogs(): Promise<NutritionLogRecord[]> {
 
 export async function createNutritionLog(
   input: {
-    food_name: string;
+    meal_name: string;
     barcode?: string;
+    diary?: { day: string; meal: string };
     calories: number;
     protein_g: number;
     carbs_g: number;
@@ -200,7 +217,7 @@ export async function createNutritionLog(
 
 export async function updateNutritionLog(
   id: string,
-  input: { food_name?: string; calories?: number; expected_version: number }
+  input: { meal_name?: string; calories?: number; expected_version: number }
 ): Promise<NutritionLogRecord> {
   const data = await requestJson<unknown>(
     `${F01_BASE}/logs/${encodeURIComponent(id)}`,

@@ -31,6 +31,7 @@ export interface CreateNutritionLogInput {
   fatG: number;
   tokensConsumed: number;
   payloadJson: Record<string, unknown>;
+  diary?: { day: string; meal: string };
   auditChecksum: string;
 }
 
@@ -107,6 +108,7 @@ export class F01NutritionRepository {
           input.fatG,
           JSON.stringify({
             ...input.payloadJson,
+            diary: input.diary ?? null,
             createDigest: input.auditChecksum,
           }),
           input.auditChecksum,
@@ -118,6 +120,27 @@ export class F01NutritionRepository {
          VALUES ($1, $2, $3)`,
         [input.tenantId, row.id, input.tokensConsumed]
       );
+      if (input.diary) {
+        const snapshot = await client.query(
+          `INSERT INTO public.food_entries
+        (user_id,meal_type_id,quantity,unit,entry_date,created_by_user_id,updated_by_user_id,food_name,serving_size,serving_unit,calories,protein,carbs,fat,source,source_id)
+        SELECT $1, m.id, 1,'serving',$2::date,$1,$1,$3,1,'serving',$4,$5,$6,$7,'nutrition_logger',$8
+        FROM public.meal_types m WHERE lower(m.name)=$9 AND (m.user_id=$1 OR m.user_id IS NULL) AND m.is_visible
+        ORDER BY m.user_id NULLS LAST, m.id LIMIT 1 RETURNING id`,
+          [
+            input.tenantId,
+            input.diary.day,
+            input.mealName,
+            input.calories,
+            input.proteinG,
+            input.carbsG,
+            input.fatG,
+            row.id,
+            input.diary.meal,
+          ]
+        );
+        if (!snapshot.rows.length) throw new Error('No accessible meal type');
+      }
       await client.query('COMMIT');
       return row;
     } catch (error) {
@@ -171,19 +194,7 @@ export class F01NutritionRepository {
   ): Promise<UpdateNutritionLogResult> {
     const client = await this.clientFactory(input.tenantId);
     try {
-      const existing = await client.query(
-        `SELECT id, version FROM public.r14_f01_nutrition_logs
-         WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
-         LIMIT 1`,
-        [input.id, input.tenantId]
-      );
-      const found = existing.rows[0];
-      if (!found) {
-        return { kind: 'NOT_FOUND' };
-      }
-      if (Number(found.version) !== input.expectedVersion) {
-        return { kind: 'CONFLICT' };
-      }
+      await client.query('BEGIN');
       const res = await client.query(
         `UPDATE public.r14_f01_nutrition_logs
          SET meal_name = COALESCE($4, meal_name),
@@ -211,29 +222,70 @@ export class F01NutritionRepository {
       );
       const updated = res.rows[0];
       if (!updated) {
-        return { kind: 'CONFLICT' };
+        const existing = await client.query(
+          'SELECT id FROM public.r14_f01_nutrition_logs WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL',
+          [input.id, input.tenantId]
+        );
+        await client.query('ROLLBACK');
+        return existing.rows.length
+          ? { kind: 'CONFLICT' }
+          : { kind: 'NOT_FOUND' };
       }
+      if ((updated.payload_json as Record<string, unknown>)?.diary) {
+        const synced = await client.query(
+          `UPDATE public.food_entries SET food_name=$3,calories=$4,protein=$5,carbs=$6,fat=$7,updated_by_user_id=$1
+          WHERE user_id=$1 AND source='nutrition_logger' AND source_id=$2 RETURNING id`,
+          [
+            input.tenantId,
+            input.id,
+            updated.meal_name,
+            updated.calories,
+            updated.protein_g,
+            updated.carbs_g,
+            updated.fat_g,
+          ]
+        );
+        if (synced.rows.length !== 1) {
+          await client.query('ROLLBACK');
+          return { kind: 'CONFLICT' };
+        }
+      }
+      await client.query('COMMIT');
       return { kind: 'UPDATED', row: updated as unknown as F01NutritionLogRow };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
     } finally {
       client.release?.();
     }
   }
 
   /**
-   * Soft-deletes the nutrition log ONLY. Never decrements or deletes rows from
+   * Removes any linked diary snapshot and soft-deletes the log. Never decrements or deletes rows from
    * public.r14_f01_usage_ledger (immutable usage accounting invariant).
    */
   public async softDeleteLog(tenantId: string, id: string): Promise<boolean> {
     const client = await this.clientFactory(tenantId);
     try {
+      await client.query('BEGIN');
       const res = await client.query(
         `UPDATE public.r14_f01_nutrition_logs
          SET deleted_at = NOW(), status = 'deleted', updated_at = NOW()
          WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
-         RETURNING id`,
+         RETURNING id,payload_json`,
         [id, tenantId]
       );
+      if ((res.rows[0]?.payload_json as Record<string, unknown>)?.diary) {
+        await client.query(
+          "DELETE FROM public.food_entries WHERE user_id=$1 AND source='nutrition_logger' AND source_id=$2",
+          [tenantId, id]
+        );
+      }
+      await client.query('COMMIT');
       return res.rows.length > 0;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
     } finally {
       client.release?.();
     }
