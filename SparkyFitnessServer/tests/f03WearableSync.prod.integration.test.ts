@@ -82,6 +82,38 @@ function buildTestApp() {
 }
 databaseSuite('R14-F03 Wearable Sync Production Backend', () => {
   useFeatureTenants();
+  it('replays signed cursors per device and rejects changed contents without an explicit key', async () => {
+    const { app } = buildTestApp();
+    const send = (device_id: string, records_ingested = 2) => {
+      const input = {
+        provider: 'garmin',
+        device_id,
+        sync_cursor: 'entry-1',
+        records_ingested,
+      };
+      return request(app)
+        .post('/api/v2/wearable-sync/sync')
+        .set('Authorization', 'Bearer ' + makeToken(TENANT_A))
+        .set(
+          'x-webhook-signature',
+          computeHmacSha256Hex(
+            TENANT_A + '\n' + JSON.stringify(input),
+            TEST_SIGNING_SECRET
+          )
+        )
+        .send(input);
+    };
+    const a = await send('watch');
+    expect(a.status).toBe(201);
+    expect(a.body.job.device_id).toBe('watch');
+    const replay = await send('watch');
+    expect(replay.status).toBe(200);
+    expect(replay.body.job.id).toBe(a.body.job.id);
+    expect((await send('watch', 4)).status).toBe(409);
+    const b = await send('band');
+    expect(b.status).toBe(201);
+    expect(b.body.job.id).not.toBe(a.body.job.id);
+  });
   it('returns one creation, a matching concurrent replay and a conflict on a changed request', async () => {
     const { app } = buildTestApp();
     const data = {

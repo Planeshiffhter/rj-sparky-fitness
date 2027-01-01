@@ -1,5 +1,5 @@
 import { verifyWearableBody } from '../../core/apple/wearableBody.js';
-import { randomUUID } from 'node:crypto';
+
 import { createOnce } from '../../core/prod/createOnce.js';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
@@ -25,6 +25,7 @@ const WEARABLE_STATUSES = ['queued', 'syncing', 'completed', 'failed'] as const;
 
 const createSyncJobSchema = z.object({
   provider: z.enum(WEARABLE_PROVIDERS),
+  device_id: z.string().trim().min(1).max(128).default('default'),
   sync_cursor: z.string().trim().min(1).max(255),
   records_ingested: z.number().int().min(0).max(10_000_000),
   webhook_signature: z.string().trim().min(1).max(255).optional(),
@@ -144,7 +145,8 @@ export function createF03WearableSyncRouter(
       return;
     }
 
-    const { provider, sync_cursor, records_ingested, status } = parsed.data;
+    const { provider, device_id, sync_cursor, records_ingested, status } =
+      parsed.data;
     const webhookVerified = verifyWearableBody(
       req,
       principal.tenantId,
@@ -163,13 +165,19 @@ export function createF03WearableSyncRouter(
     const idempotencyKey =
       rawIdempotencyKey && rawIdempotencyKey.length > 0
         ? rawIdempotencyKey
-        : randomUUID();
+        : computeSha256Hex({
+            tenant_id: principal.tenantId,
+            provider,
+            device_id,
+            sync_cursor,
+          });
 
     try {
       const auditChecksum = computeSha256Hex({
         tenant_id: principal.tenantId,
         actor_id: principal.actorId,
         provider,
+        device_id,
         sync_cursor,
         records_ingested,
         webhook_verified: webhookVerified,
@@ -178,14 +186,12 @@ export function createF03WearableSyncRouter(
       });
 
       if (idempotencyKey.length > 255) {
-        res
-          .status(400)
-          .json({
-            error: {
-              code: 'INVALID_IDEMPOTENCY_KEY',
-              message: 'Key exceeds 255 characters.',
-            },
-          });
+        res.status(400).json({
+          error: {
+            code: 'INVALID_IDEMPOTENCY_KEY',
+            message: 'Key exceeds 255 characters.',
+          },
+        });
         return;
       }
       const { record: created, replayed } = await createOnce(
@@ -195,6 +201,7 @@ export function createF03WearableSyncRouter(
             tenantId: principal.tenantId,
             actorId: principal.actorId,
             provider,
+            deviceId: device_id,
             syncCursor: sync_cursor,
             recordsIngested: records_ingested,
             status: status ?? 'completed',
@@ -210,14 +217,12 @@ export function createF03WearableSyncRouter(
           )
       );
       if (!created) {
-        res
-          .status(409)
-          .json({
-            error: {
-              code: 'IDEMPOTENCY_CONFLICT',
-              message: 'Key belongs to a different or deleted record.',
-            },
-          });
+        res.status(409).json({
+          error: {
+            code: 'IDEMPOTENCY_CONFLICT',
+            message: 'Key belongs to a different or deleted record.',
+          },
+        });
         return;
       }
 

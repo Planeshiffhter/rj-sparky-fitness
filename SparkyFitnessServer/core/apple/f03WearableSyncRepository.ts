@@ -14,6 +14,7 @@ export interface WearableSyncJobRow {
   tenant_id: string;
   actor_id: string;
   provider: WearableProvider;
+  device_id: string;
   sync_cursor: string;
   records_ingested: number;
   status: WearableSyncStatus;
@@ -31,6 +32,7 @@ export interface CreateWearableSyncJobInput {
   tenantId: string;
   actorId: string;
   provider: WearableProvider;
+  deviceId?: string;
   syncCursor: string;
   recordsIngested: number;
   status?: WearableSyncStatus;
@@ -62,6 +64,7 @@ const SELECT_COLUMNS = `
   tenant_id,
   actor_id,
   provider,
+  COALESCE(payload_json->>'device_id','default') AS device_id,
   sync_cursor,
   records_ingested,
   status,
@@ -145,7 +148,7 @@ export class F03WearableSyncRepository {
           created_at,
           updated_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text,jsonb_build_object('createDigest',$10::text), 1, NULL, NOW(), NOW())
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text,jsonb_build_object('createDigest',$10::text,'device_id',$11::text), 1, NULL, NOW(), NOW())
         RETURNING ${SELECT_COLUMNS}
       `;
       const result = await client.query(sql, [
@@ -159,6 +162,7 @@ export class F03WearableSyncRepository {
         input.webhookVerified,
         idempotencyKey,
         input.auditChecksum,
+        input.deviceId ?? 'default',
       ]);
       const row = result.rows[0];
       if (!row) {

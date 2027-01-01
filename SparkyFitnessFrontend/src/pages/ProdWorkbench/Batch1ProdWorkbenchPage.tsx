@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import {
   type FeatureTabId,
@@ -17,6 +18,7 @@ const FEATURE_TABS: ReadonlyArray<{
 ];
 
 export const Batch1ProdWorkbenchPage: React.FC = () => {
+  const { t } = useTranslation();
   const {
     activeTab,
     loading,
@@ -36,8 +38,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
     addPlan,
     togglePlanStatus,
     removePlan,
-    addWearableJob,
-    completeWearableJob,
+
     removeWearableJob,
     addBiometric,
     bumpBiometricHrv,
@@ -51,9 +52,10 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
   const [calories, setCalories] = useState<string>('420');
   const [planName, setPlanName] = useState<string>('');
   const [planGoal, setPlanGoal] = useState<string>('hypertrophy');
-  const [wearableProvider, setWearableProvider] = useState<string>('garmin');
-  const [wearableSyncType, setWearableSyncType] =
-    useState<string>('incremental');
+  const [wearableProvider, setWearableProvider] = useState('');
+  const visibleJobs = wearableJobs.filter(
+    (job) => !wearableProvider || job.provider === wearableProvider
+  );
   const [recordedDate, setRecordedDate] = useState<string>('2026-12-19');
   const [hrvMs, setHrvMs] = useState<string>('68');
   const [portalName, setPortalName] = useState<string>('');
@@ -294,64 +296,54 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
 
       {activeTab === 'f03' && (
         <section aria-label="Wearable Sync Panel" className="space-y-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void addWearableJob(wearableProvider, wearableSyncType);
-            }}
-            className="flex flex-wrap gap-2"
+          <p>
+            {t(
+              'workbench.feature3.history',
+              'Sync history from connected devices'
+            )}
+          </p>
+          <select
+            aria-label={t('workbench.feature3.provider', 'Wearable provider')}
+            value={wearableProvider}
+            onChange={(e) => setWearableProvider(e.target.value)}
+            className="rounded border px-3 py-1.5 text-sm"
           >
-            <select
-              aria-label="Wearable provider"
-              value={wearableProvider}
-              onChange={(e) => setWearableProvider(e.target.value)}
-              className="rounded border px-3 py-1.5 text-sm"
-            >
-              <option value="garmin">Garmin</option>
-              <option value="apple_health">Apple Health</option>
-              <option value="whoop">WHOOP</option>
-            </select>
-            <select
-              aria-label="Sync type"
-              value={wearableSyncType}
-              onChange={(e) => setWearableSyncType(e.target.value)}
-              className="rounded border px-3 py-1.5 text-sm"
-            >
-              <option value="incremental">Incremental</option>
-              <option value="full">Full Backfill</option>
-            </select>
-            <button
-              type="submit"
-              className="rounded border px-4 py-1.5 text-sm font-medium"
-            >
-              Trigger Sync Job
-            </button>
-          </form>
-
-          {wearableJobs.length === 0 ? (
+            <option value="">
+              {t('workbench.feature3.all', 'All providers')}
+            </option>
+            <option value="garmin">Garmin</option>
+            <option value="apple_health">Apple Health</option>
+            <option value="oura">Oura</option>
+            <option value="whoop">WHOOP</option>
+          </select>
+          <button
+            type="button"
+            onClick={refresh}
+            className="rounded border px-3 py-1.5"
+          >
+            {t('workbench.feature3.reload', 'Refresh sync history')}
+          </button>
+          {visibleJobs.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No wearable sync jobs yet.
             </p>
           ) : (
             <ul className="space-y-2">
-              {wearableJobs.map((job) => (
+              {visibleJobs.map((job) => (
                 <li
                   key={job.id}
                   className="flex items-center justify-between rounded border p-3 text-sm"
                 >
                   <span>
-                    <strong>{job.provider}</strong> ({job.sync_type}) —{' '}
-                    {job.status} (v
+                    <strong>{job.provider}</strong> ({job.device_id}){' '}
+                    {job.webhook_verified &&
+                      t('workbench.feature3.verified', 'Verified')}{' '}
+                    · {job.records_ingested}{' '}
+                    {t('workbench.feature3.records', 'records')} — {job.status}{' '}
+                    (v
                     {String(job.version)})
                   </span>
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void completeWearableJob(job)}
-                      className="rounded border px-2 py-1 text-xs"
-                    >
-                      Mark Completed
-                    </button>
                     <button
                       type="button"
                       onClick={() => void removeWearableJob(job.id)}

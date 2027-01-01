@@ -9,6 +9,14 @@
     "installed": "{{count}} of 5 services installed",
     "group1": "Food, training and recovery",
     "group2": "Habits, offline workouts and privacy",
+    "feature3": {
+      "history": "Sync history from connected devices",
+      "provider": "Wearable provider",
+      "all": "All providers",
+      "reload": "Refresh sync history",
+      "verified": "Verified",
+      "records": "records"
+    },
     "group3": "Telemetry, tools and search",
     "group4": "Access, backups and billing",
     "group5": "Collaboration, reports and rollouts",

@@ -10,7 +10,6 @@ import {
   createBiometricReadiness,
   createCoachPortal,
   createNutritionLog,
-  createWearableJob,
   createWorkoutPlan,
   deleteBiometricReadiness,
   deleteCoachPortal,
@@ -30,7 +29,6 @@ import {
   updateBiometricReadiness,
   updateCoachPortal,
   updateNutritionLog,
-  updateWearableJob,
   updateWorkoutPlan,
 } from '@/api/Prod/batch1ProdApi';
 
@@ -243,42 +241,6 @@ export function useBatch1ProdWorkbench() {
     }
   }, []);
 
-  const addWearableJob = useCallback(
-    async (provider: string, syncType: string) => {
-      setErrorMessage(null);
-      setSuccessMessage(null);
-      try {
-        const created = await createWearableJob(
-          { provider, sync_type: syncType },
-          makeIdempotencyKey('f03')
-        );
-        setWearableJobs((prev) => [created, ...prev]);
-        setSuccessMessage(`Queued wearable sync job for ${created.provider}.`);
-      } catch (err) {
-        setErrorMessage(formatErrorMessage(err));
-      }
-    },
-    []
-  );
-
-  const completeWearableJob = useCallback(
-    async (job: WearableSyncJobRecord) => {
-      try {
-        const updated = await updateWearableJob(job.id, {
-          status: 'completed',
-          expected_version: job.version,
-        });
-        setWearableJobs((prev) =>
-          prev.map((item) => (item.id === updated.id ? updated : item))
-        );
-        setSuccessMessage(`Marked job ${updated.id} completed.`);
-      } catch (err) {
-        setErrorMessage(formatErrorMessage(err));
-      }
-    },
-    []
-  );
-
   const removeWearableJob = useCallback(async (id: string) => {
     try {
       await deleteWearableJob(id);
@@ -406,8 +368,7 @@ export function useBatch1ProdWorkbench() {
     addPlan,
     togglePlanStatus,
     removePlan,
-    addWearableJob,
-    completeWearableJob,
+
     removeWearableJob,
     addBiometric,
     bumpBiometricHrv,
