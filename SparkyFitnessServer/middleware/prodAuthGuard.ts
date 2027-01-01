@@ -1,3 +1,4 @@
+import { checkAuthzed } from '../auth/rebac/r22Authzed.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { isReadOnlyApiKeyPermissions } from '@workspace/shared';
@@ -365,12 +366,35 @@ export function createProdAuthGuard(
               'SELECT public.r14_has_delegation($1,$2,$3) AS allowed',
               [principal.tenantId, feature, write]
             );
-            if (result.rows[0]?.allowed === true) {
-              req.prodPrincipal = principal;
+            if (result.rows[0]?.allowed !== true) {
+              sendGuardError(
+                res,
+                403,
+                'TENANT_MISMATCH',
+                'Delegated access is forbidden.'
+              );
+              return;
             }
           } finally {
             client.release();
           }
+          const remote = await checkAuthzed({
+            tenantId: principal.tenantId,
+            subjectId: principal.actorId,
+            objectType: 'fitness_feature',
+            objectId: feature,
+            relation: write ? 'write' : 'read',
+          });
+          if (remote === 'unavailable') {
+            sendGuardError(
+              res,
+              503,
+              'DELEGATION_UNAVAILABLE',
+              'Cannot verify access.'
+            );
+            return;
+          }
+          if (remote === 'allow') req.prodPrincipal = principal;
         } catch {
           sendGuardError(
             res,

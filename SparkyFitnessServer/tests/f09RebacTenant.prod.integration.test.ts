@@ -11,7 +11,9 @@ import {
 import express from 'express';
 // @ts-expect-error TS7016 — no @types/supertest in project
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import {
   sha256Hex,
   signHmacToken,
@@ -82,6 +84,101 @@ databaseSuite(
   'R14-F09 R22 Authzed ReBAC & Tenant Isolation production routes',
   () => {
     useFeatureTenants();
+    it('checks R22 over HTTP only after a local allow, rejects conditional results and fails closed on outage', async () => {
+      const { app } = buildTestApp();
+      const url = '/api/v2/rebac-isolation';
+      const auth = 'Bearer ' + issueBearer(TENANT_A);
+      const tuple = {
+        object_type: 'record',
+        object_id: 'food-1',
+        relation: 'read',
+        subject_id: TENANT_B,
+      };
+      const seen: unknown[] = [];
+      let status = 200,
+        permissionship = 'PERMISSIONSHIP_HAS_PERMISSION';
+      const api = express();
+      api.use(express.json());
+      api.post('/v1/permissions/check', (req, res) => {
+        if (req.header('authorization') !== 'Bearer test-authzed') {
+          res.sendStatus(401);
+          return;
+        }
+        seen.push(req.body);
+        res.status(status).json({ permissionship });
+      });
+      const server = createServer(api);
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      try {
+        const address = server.address();
+        if (!address || typeof address === 'string')
+          throw Error('No local port');
+        vi.stubEnv(
+          'SPARKY_FITNESS_AUTHZED_URL',
+          'http://127.0.0.1:' + String(address.port)
+        );
+        vi.stubEnv('SPARKY_FITNESS_AUTHZED_TOKEN', 'test-authzed');
+        const check = () =>
+          request(app)
+            .post(url + '/check')
+            .set('Authorization', auth)
+            .send(tuple);
+        expect((await check()).body.allowed).toBe(false);
+        expect(seen).toHaveLength(0);
+        await request(app)
+          .post(url + '/policies')
+          .set('Authorization', auth)
+          .set('Idempotency-Key', 'r22-one')
+          .send(tuple)
+          .expect(201);
+        expect((await check()).body.allowed).toBe(true);
+        expect(seen[0]).toEqual({
+          consistency: { fullyConsistent: true },
+          resource: {
+            objectType: 'record',
+            objectId:
+              TENANT_A +
+              ':' +
+              Buffer.from(tuple.object_id).toString('base64url'),
+          },
+          permission: 'read',
+          subject: {
+            object: {
+              objectType: 'user',
+              objectId:
+                TENANT_A + ':' + Buffer.from(TENANT_B).toString('base64url'),
+            },
+          },
+        });
+        permissionship = 'PERMISSIONSHIP_CONDITIONAL_PERMISSION';
+        expect((await check()).body.allowed).toBe(false);
+        status = 503;
+        expect((await check()).status).toBe(503);
+      } finally {
+        vi.unstubAllEnvs();
+        server.closeAllConnections();
+        server.close();
+      }
+    });
+    it('blocks switching an active profile without delegation', async () => {
+      const app = express();
+      app.use((req, _res, next) => {
+        req.authenticatedUserId = TENANT_B;
+        req.activeUserId = TENANT_A;
+        req.user = { role: 'coach' };
+        next();
+      });
+      app.get(
+        '/profile',
+        ...featureGuards('f05', TEST_SIGNING_SECRET),
+        (_req, res) => {
+          res.sendStatus(200);
+        }
+      );
+      await request(app).get('/profile').expect(403);
+    });
+
     it('resolves nested memberships, deny precedence and immediate removal without cached decisions', async () => {
       const { app } = buildTestApp();
       const auth = 'Bearer ' + issueBearer(TENANT_A);

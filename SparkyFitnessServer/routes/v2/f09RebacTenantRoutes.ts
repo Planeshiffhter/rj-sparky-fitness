@@ -1,3 +1,4 @@
+import { checkAuthzed } from '../../auth/rebac/r22Authzed.js';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import {
@@ -455,6 +456,24 @@ export function createF09RebacTenantRouter(
           parsedBody.data.subject_id
         );
 
+        if (result.allowed) {
+          const remote = await checkAuthzed(result);
+          if (remote === 'unavailable') {
+            resilience.recordFailure(principal.tenantId);
+            sendError(
+              res,
+              503,
+              'AUTHZED_UNAVAILABLE',
+              'Policy service unavailable.',
+              { allowed: false, decision: 'default_deny' }
+            );
+            return;
+          }
+          if (remote === 'deny') {
+            result.allowed = false;
+            result.decision = 'deny';
+          }
+        }
         const event = buildCloudEvent(
           CLOUD_EVENT_TYPE,
           CLOUD_EVENT_SOURCE,
@@ -513,6 +532,22 @@ export function createF09RebacTenantRouter(
       }
 
       try {
+        if (
+          (parsedBody.data.relation !== undefined &&
+            !['read', 'write'].includes(parsedBody.data.relation)) ||
+          Object.keys(parsedBody.data.caveat ?? {}).length > 0
+        ) {
+          const current = await repository.getById(principal.tenantId, id);
+          if (current?.object_type === 'fitness_feature') {
+            sendError(
+              res,
+              400,
+              'INVALID_GRANT',
+              'Unsupported feature relation or caveat.'
+            );
+            return;
+          }
+        }
         const updated = await repository.updateWithOptimisticLock({
           tenantId: principal.tenantId,
           id,
