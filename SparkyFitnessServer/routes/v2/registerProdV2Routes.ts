@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createProdAuthGuard } from '../../middleware/prodAuthGuard.js';
+import {
+  createProdAuthGuard,
+  type AuthenticatedProdRequest,
+} from '../../middleware/prodAuthGuard.js';
 import { admitFeature } from '../../core/prod/tenantAdmission.js';
 import type { Express, Router } from 'express';
 
@@ -597,11 +600,26 @@ function resolveRouterFromModule(mod: Record<string, unknown>): Router | null {
 export async function registerProdV2Routes(app: Express): Promise<number> {
   const routesDir = path.dirname(fileURLToPath(import.meta.url));
   const features: string[] = [];
+  const standalone: string[] = [];
   app.get(
     '/api/v2/fitness-workbenches',
-    createProdAuthGuard({ requiredRoles: ['viewer'] }),
-    (_req, res) => {
-      res.json({ features });
+    createProdAuthGuard({ requiredRoles: ['viewer'], feature: 'f05' }),
+    (req: AuthenticatedProdRequest, res) => {
+      const principal = req.prodPrincipal;
+      if (!principal) {
+        res.sendStatus(401);
+        return;
+      }
+      const delegated = principal.actorId !== principal.tenantId;
+      // A switched profile reaches only the coach portal via its live grant.
+      const visible = delegated
+        ? features.filter((id) => id === 'f05')
+        : features;
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        features: visible,
+        standalone: standalone.filter((id) => visible.includes(id)),
+      });
     }
   );
 
@@ -627,6 +645,7 @@ export async function registerProdV2Routes(app: Express): Promise<number> {
       app.use(mountPath, authorize, admit, router);
     }
     features.push(feature);
+    if (loaded.standaloneWorkbench === true) standalone.push(feature);
   }
 
   return features.length;

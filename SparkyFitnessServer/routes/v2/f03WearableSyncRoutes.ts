@@ -711,3 +711,6 @@ export function createF03WearableSyncRouter(
 }
 
 export default createF03WearableSyncRouter();
+
+// This feature can render independently on a partially installed workbench.
+export const standaloneWorkbench = true;

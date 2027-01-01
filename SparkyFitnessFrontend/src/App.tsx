@@ -99,7 +99,18 @@ const GoalsSettings = lazyWithChunkRecovery(
 const Settings = lazyWithChunkRecovery(
   () => import('./pages/Settings/SettingsPage')
 );
-const WorkbenchAccess = lazyWithChunkRecovery(
+function WorkbenchAccess(props: {
+  batch?: number;
+  children?: React.ReactNode;
+}) {
+  const { user } = useAuth();
+  const { activeUserId } = useActiveUser();
+  const profileKey = JSON.stringify([user?.id, activeUserId]);
+  return (
+    <ProfileWorkbench key={profileKey} profileKey={profileKey} {...props} />
+  );
+}
+const ProfileWorkbench = lazyWithChunkRecovery(
   () => import('./pages/ProdWorkbench/WorkbenchAccess')
 );
 const Batch1ProdWorkbenchPage = lazyWithChunkRecovery(
