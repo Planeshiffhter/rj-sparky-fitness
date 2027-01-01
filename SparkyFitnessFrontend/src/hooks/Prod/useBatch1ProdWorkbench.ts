@@ -15,6 +15,7 @@ import {
   deleteCoachPortal,
   deleteNutritionLog,
   deleteWearableJob,
+  disconnectWearable,
   deleteWorkoutPlan,
   getBiometricReadinessHealth,
   getCoachPortalsHealth,
@@ -241,6 +242,19 @@ export function useBatch1ProdWorkbench() {
     }
   }, []);
 
+  const disconnectDevice = useCallback(async (job: WearableSyncJobRecord) => {
+    try {
+      await disconnectWearable(job.provider, job.device_id);
+      setWearableJobs((prev) =>
+        prev.filter(
+          (item) =>
+            item.device_id !== job.device_id || item.provider !== job.provider
+        )
+      );
+    } catch (err) {
+      setErrorMessage(formatErrorMessage(err));
+    }
+  }, []);
   const removeWearableJob = useCallback(async (id: string) => {
     try {
       await deleteWearableJob(id);
@@ -369,6 +383,7 @@ export function useBatch1ProdWorkbench() {
     togglePlanStatus,
     removePlan,
 
+    disconnectDevice,
     removeWearableJob,
     addBiometric,
     bumpBiometricHrv,

@@ -33,7 +33,11 @@ export function verifyWearableBody(
     const scope = id ? tenant + '\n' + id : tenant;
     const mac = createHmac(
       'sha256',
-      resolveRequiredSigningSecret(signingSecret)
+      resolveRequiredSigningSecret(
+        signingSecret ??
+          process.env.SPARKY_FITNESS_WEARABLE_WEBHOOK_SECRET ??
+          ''
+      )
     )
       .update(scope + '\n')
       .update(raw)

@@ -51,7 +51,18 @@ it('Wearable workflow sends the registered API contract', async () => {
     target: { value: 'garmin' },
   });
   requests.mockResolvedValueOnce(response({}, 204));
-  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect device' }));
+  } finally {
+    confirm.mockRestore();
+  }
   await waitFor(() => expect(screen.queryByText(/wristband/)).toBeNull());
-  expect(requests.mock.calls[6][1].method).toBe('DELETE');
+  expect(requests.mock.calls[6][0]).toBe(
+    '/api/v2/wearable-sync/devices/disconnect'
+  );
+  expect(JSON.parse(requests.mock.calls[6][1].body)).toEqual({
+    provider: 'garmin',
+    device_id: 'wristband',
+  });
 });

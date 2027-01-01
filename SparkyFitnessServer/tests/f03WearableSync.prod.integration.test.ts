@@ -82,6 +82,70 @@ function buildTestApp() {
 }
 databaseSuite('R14-F03 Wearable Sync Production Backend', () => {
   useFeatureTenants();
+  it('deduplicates overlapping samples, refuses stale cursors and blocks a disconnected device', async () => {
+    const { app } = buildTestApp(),
+      base = '/api/v2/wearable-sync';
+    const device = { provider: 'oura', device_id: 'ring-1' };
+    const auth = 'Bearer ' + makeToken(TENANT_A);
+    const sync = (
+      sync_cursor: string,
+      previous_cursor: string | null,
+      ids: string[]
+    ) => {
+      const data = {
+        ...device,
+        sync_cursor,
+        previous_cursor,
+        records_ingested: ids.length,
+        samples: ids.map((sample_id) => ({
+          sample_id,
+          metric: 'steps',
+          value: 8,
+          observed_at: '2026-11-30T12:00:00Z',
+        })),
+      };
+      return request(app)
+        .post(base + '/sync')
+        .set('Authorization', auth)
+        .set(
+          'x-webhook-signature',
+          computeHmacSha256Hex(
+            TENANT_A + '\n' + JSON.stringify(data),
+            TEST_SIGNING_SECRET
+          )
+        )
+        .send(data);
+    };
+    const cursor = (tenant: string) =>
+      request(app)
+        .get(base + '/devices/cursor')
+        .query(device)
+        .set('Authorization', 'Bearer ' + makeToken(tenant))
+        .expect(200);
+    expect(
+      (await sync('a', null, ['one', 'one'])).body.job.records_ingested
+    ).toBe(1);
+    await sync('b', 'wrong', ['two']).expect(409);
+    expect(
+      (await sync('b', 'a', ['one', 'two'])).body.job.records_ingested
+    ).toBe(1);
+    expect((await cursor(TENANT_A)).body.sync_cursor).toBe('b');
+    expect((await cursor(TENANT_B)).body.sync_cursor).toBeNull();
+    await request(app)
+      .post(base + '/devices/disconnect')
+      .set('Authorization', auth)
+      .send(device)
+      .expect(204);
+    expect((await cursor(TENANT_A)).body.sync_cursor).toBeNull();
+    await sync('c', null, ['three']).expect(403);
+    expect(
+      (
+        await request(app)
+          .get(base + '/jobs')
+          .set('Authorization', auth)
+      ).body.jobs
+    ).toEqual([]);
+  });
   it('replays signed cursors per device and rejects changed contents without an explicit key', async () => {
     const { app } = buildTestApp();
     const send = (device_id: string, records_ingested = 2) => {

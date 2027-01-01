@@ -16,6 +16,8 @@ import {
 } from '../../core/prod/batch1Runtime.js';
 import {
   F03WearableSyncRepository,
+  DeviceDisconnected,
+  CursorConflict,
   type WearableProvider,
 } from '../../core/apple/f03WearableSyncRepository.js';
 
@@ -28,6 +30,26 @@ const createSyncJobSchema = z.object({
   device_id: z.string().trim().min(1).max(128).default('default'),
   sync_cursor: z.string().trim().min(1).max(255),
   records_ingested: z.number().int().min(0).max(10_000_000),
+  previous_cursor: z.string().trim().min(1).max(255).nullable().optional(),
+  samples: z
+    .array(
+      z
+        .object({
+          sample_id: z.string().trim().min(1).max(128),
+          observed_at: z.iso.datetime({ offset: true }),
+          metric: z.enum([
+            'steps',
+            'heart_rate_bpm',
+            'sleep_minutes',
+            'distance_m',
+          ]),
+          value: z.number().nonnegative().max(10000000),
+        })
+        .strict()
+    )
+    .min(1)
+    .max(250)
+    .optional(),
   webhook_signature: z.string().trim().min(1).max(255).optional(),
   status: z.enum(WEARABLE_STATUSES).optional(),
 });
@@ -147,6 +169,21 @@ export function createF03WearableSyncRouter(
 
     const { provider, device_id, sync_cursor, records_ingested, status } =
       parsed.data;
+    const { previous_cursor, samples } = parsed.data;
+    if (
+      samples &&
+      (samples.length !== records_ingested ||
+        previous_cursor === undefined ||
+        (status && status !== 'completed'))
+    ) {
+      sendError(
+        res,
+        400,
+        'INVALID_BATCH',
+        'Send a completed batch with its count and previous cursor.'
+      );
+      return;
+    }
     const webhookVerified = verifyWearableBody(
       req,
       principal.tenantId,
@@ -178,6 +215,8 @@ export function createF03WearableSyncRouter(
         actor_id: principal.actorId,
         provider,
         device_id,
+        previous_cursor,
+        samples,
         sync_cursor,
         records_ingested,
         webhook_verified: webhookVerified,
@@ -202,6 +241,8 @@ export function createF03WearableSyncRouter(
             actorId: principal.actorId,
             provider,
             deviceId: device_id,
+            previousCursor: previous_cursor,
+            samples,
             syncCursor: sync_cursor,
             recordsIngested: records_ingested,
             status: status ?? 'completed',
@@ -247,7 +288,20 @@ export function createF03WearableSyncRouter(
         degraded_mode: resilience.isTenantDegraded(principal.tenantId),
         latency_ms: measureLatencyMs(startedAt),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof DeviceDisconnected) {
+        sendError(res, 403, 'DEVICE_DISCONNECTED', 'Connection revoked.');
+        return;
+      }
+      if (error instanceof CursorConflict) {
+        sendError(
+          res,
+          409,
+          'CURSOR_CONFLICT',
+          'Resume from the current device cursor.'
+        );
+        return;
+      }
       resilience.recordFailure(principal.tenantId);
       sendError(
         res,
@@ -593,6 +647,52 @@ export function createF03WearableSyncRouter(
     }
   );
 
+  const deviceSchema = createSyncJobSchema
+    .pick({ provider: true, device_id: true })
+    .extend({ device_id: z.string().trim().min(1).max(128) });
+  router.get(
+    '/devices/cursor',
+    readGuard,
+    async (req: AuthenticatedProdRequest, res) => {
+      const device = deviceSchema.safeParse(req.query);
+      if (!device.success || !req.prodPrincipal) {
+        sendError(res, 400, 'INVALID_DEVICE', 'Device and provider required.');
+        return;
+      }
+      try {
+        const cursor = await repository.lastCursor(
+          req.prodPrincipal.tenantId,
+          device.data.provider,
+          device.data.device_id
+        );
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ sync_cursor: cursor });
+      } catch {
+        sendError(res, 503, 'UNAVAILABLE', 'Cursor unavailable.');
+      }
+    }
+  );
+  router.post(
+    '/devices/disconnect',
+    writeGuard,
+    async (req: AuthenticatedProdRequest, res) => {
+      const device = deviceSchema.safeParse(req.body);
+      if (!device.success || !req.prodPrincipal) {
+        sendError(res, 400, 'INVALID_DEVICE', 'Device and provider required.');
+        return;
+      }
+      try {
+        await repository.disconnect(
+          req.prodPrincipal.tenantId,
+          device.data.provider,
+          device.data.device_id
+        );
+        res.sendStatus(204);
+      } catch {
+        sendError(res, 503, 'UNAVAILABLE', 'Could not disconnect device.');
+      }
+    }
+  );
   router.post('/', writeGuard, handleCreateSync);
   router.post('/sync', writeGuard, handleCreateSync);
 

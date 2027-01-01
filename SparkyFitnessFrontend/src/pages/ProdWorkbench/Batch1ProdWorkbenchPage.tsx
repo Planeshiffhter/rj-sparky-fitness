@@ -39,6 +39,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
     togglePlanStatus,
     removePlan,
 
+    disconnectDevice,
     removeWearableJob,
     addBiometric,
     bumpBiometricHrv,
@@ -344,6 +345,22 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
                     {String(job.version)})
                   </span>
                   <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            t(
+                              'workbench.feature3.confirm',
+                              'Disconnect this device and remove its sync history?'
+                            )
+                          )
+                        )
+                          void disconnectDevice(job);
+                      }}
+                    >
+                      {t('workbench.feature3.disconnect', 'Disconnect device')}
+                    </button>
                     <button
                       type="button"
                       onClick={() => void removeWearableJob(job.id)}

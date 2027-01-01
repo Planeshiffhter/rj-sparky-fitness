@@ -284,6 +284,12 @@ export async function listWearableJobs(): Promise<WearableSyncJobRecord[]> {
   return extractItems<WearableSyncJobRecord>(data);
 }
 
+export function disconnectWearable(provider: string, device_id: string) {
+  return requestJson<void>(F03_BASE + '/devices/disconnect', {
+    method: 'POST',
+    body: JSON.stringify({ provider, device_id }),
+  });
+}
 export async function deleteWearableJob(id: string): Promise<void> {
   await requestJson<void>(`${F03_BASE}/jobs/${encodeURIComponent(id)}`, {
     method: 'DELETE',
