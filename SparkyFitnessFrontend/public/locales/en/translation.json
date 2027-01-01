@@ -8,6 +8,10 @@
     "unavailable": "This workbench needs all five services. Some are unavailable on this server.",
     "installed": "{{count}} of 5 services installed",
     "feature1": {
+      "photo": "Estimate a photo with your AI provider (JPEG, PNG or WebP, up to 6 MB)",
+      "analyzing": "Estimating meal…",
+      "review": "Review the estimate before saving.",
+      "failed": "Could not estimate this photo. Enter your meal manually.",
       "protein": "Protein (g)",
       "fat": "Fat (g)",
       "carbs": "Carbohydrate (g)",

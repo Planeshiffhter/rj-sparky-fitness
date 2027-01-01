@@ -86,7 +86,10 @@ export function createF01NutritionLoggerRouter(
       return;
     }
 
-    if (resilience.isTenantDegraded(tenantId)) {
+    if (
+      resilience.isCircuitOpen(tenantId) ||
+      resilience.isTenantDegraded(tenantId)
+    ) {
       res.status(503).json({
         error: {
           code: 'NUTRITION_UNAVAILABLE',

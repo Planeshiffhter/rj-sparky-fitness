@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Batch1ApiError,
   type BiometricReadinessRecord,
+  lookupMealBarcode,
+  estimateMealPhoto,
   type CoachPortalRecord,
   type NutritionLogRecord,
   type ProdHealthResponse,
@@ -406,6 +408,8 @@ export function useBatch1ProdWorkbench() {
     wearableJobs,
     biometricRecords,
     coachPortals,
+    lookupMealBarcode,
+    estimateMealPhoto,
     selectTab,
     refresh,
     addNutrition,

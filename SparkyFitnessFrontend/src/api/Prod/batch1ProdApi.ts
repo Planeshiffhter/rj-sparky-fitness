@@ -1,4 +1,7 @@
-import { barcodeAlternativesResponseSchema } from '@workspace/shared';
+import {
+  barcodeAlternativesResponseSchema,
+  foodPhotoEstimateResponseSchema,
+} from '@workspace/shared';
 export interface ProdHealthResponse {
   status: string;
   degraded?: boolean;
@@ -165,6 +168,41 @@ function extractItem<T>(payload: unknown): T {
 }
 
 // R14-F01: AI Macro & Barcode Nutrition Logger
+export async function estimateMealPhoto(file: File) {
+  if (
+    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+    file.size === 0 ||
+    file.size > 6 * 1024 * 1024
+  )
+    throw new Error('Invalid meal photo');
+  const image = await new Promise<string>((resolve, reject) => {
+    const input = new FileReader();
+    input.onload = () => {
+      const data = String(input.result).split(',')[1];
+      if (data) resolve(data);
+      else reject(new Error('Empty image'));
+    };
+    input.onerror = input.onabort = () =>
+      reject(new Error('Image read failed'));
+    input.readAsDataURL(file);
+  });
+  const result = foodPhotoEstimateResponseSchema.parse(
+    await requestJson<unknown>('/api/foods/estimate-food-photo', {
+      method: 'POST',
+      body: JSON.stringify({ image, mime_type: file.type }),
+    })
+  );
+  const { totals } = result;
+  if (
+    !result.items.length ||
+    !result.meal_summary.trim() ||
+    [totals.calories_kcal, totals.protein_g, totals.carbs_g, totals.fat_g].some(
+      (x) => x < 0
+    )
+  )
+    throw new Error('No reviewable estimate');
+  return result;
+}
 export async function lookupMealBarcode(code: string) {
   const payload = await requestJson<unknown>(
     '/api/v2/foods/barcode/' + encodeURIComponent(code) + '/alternatives'

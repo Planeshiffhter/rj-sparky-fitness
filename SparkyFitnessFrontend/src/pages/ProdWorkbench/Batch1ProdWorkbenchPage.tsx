@@ -1,4 +1,3 @@
-import { lookupMealBarcode } from '@/api/Prod/batch1ProdApi';
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import {
@@ -31,6 +30,8 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
     wearableJobs,
     biometricRecords,
     coachPortals,
+    lookupMealBarcode,
+    estimateMealPhoto,
     selectTab,
     refresh,
     addNutrition,
@@ -60,7 +61,38 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
   const [day, setDay] = useState('');
   const [missing, setMissing] = useState(false);
   const latest = React.useRef(0);
+  const [photoStatus, setPhotoStatus] = useState('');
+  const estimate = async (file: File) => {
+    const request = ++latest.current;
+    setMissing(false);
+    setPhotoStatus(t('workbench.feature1.analyzing', 'Estimating meal…'));
+    try {
+      const result = await estimateMealPhoto(file);
+      if (request !== latest.current) return;
+      const { totals } = result;
+      setFoodName(result.meal_summary.slice(0, 255));
+      setBarcode('');
+      setCalories(String(Number(totals.calories_kcal.toFixed(2))));
+      setProtein(String(Number(totals.protein_g.toFixed(2))));
+      setCarbs(String(Number(totals.carbs_g.toFixed(2))));
+      setFat(String(Number(totals.fat_g.toFixed(2))));
+      setPhotoStatus(
+        t('workbench.feature1.review', 'Review the estimate before saving.') +
+          ' ' +
+          result.confidence_reason
+      );
+    } catch {
+      if (request === latest.current)
+        setPhotoStatus(
+          t(
+            'workbench.feature1.failed',
+            'Could not estimate this photo. Enter your meal manually.'
+          )
+        );
+    }
+  };
   const lookup = async () => {
+    setPhotoStatus('');
     const request = ++latest.current;
     setMissing(false);
     try {
@@ -176,10 +208,27 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
 
       {activeTab === 'f01' && (
         <section aria-label="Nutrition Logger Panel" className="space-y-4">
+          <label className="block">
+            {t(
+              'workbench.feature1.photo',
+              'Estimate a photo with your AI provider (JPEG, PNG or WebP, up to 6 MB)'
+            )}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void estimate(file);
+              }}
+            />
+          </label>
+          {photoStatus && <p role="status">{photoStatus}</p>}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (!foodName.trim()) return;
+              setPhotoStatus('');
               ++latest.current;
               void addNutrition(foodName.trim(), Number(calories), {
                 protein_g: Number(protein),
@@ -208,6 +257,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
               onChange={(e) => {
                 latest.current++;
                 setBarcode(e.target.value);
+                setPhotoStatus('');
                 setMissing(false);
               }}
             />
@@ -231,7 +281,11 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
                 step="0.01"
                 required
                 value={protein}
-                onChange={(e) => setProtein(e.target.value)}
+                onChange={(e) => {
+                  latest.current++;
+                  setPhotoStatus('');
+                  setProtein(e.target.value);
+                }}
               />
             </label>
             <label>
@@ -243,7 +297,11 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
                 step="0.01"
                 required
                 value={carbs}
-                onChange={(e) => setCarbs(e.target.value)}
+                onChange={(e) => {
+                  latest.current++;
+                  setPhotoStatus('');
+                  setCarbs(e.target.value);
+                }}
               />
             </label>
             <label>
@@ -255,7 +313,11 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
                 step="0.01"
                 required
                 value={fat}
-                onChange={(e) => setFat(e.target.value)}
+                onChange={(e) => {
+                  latest.current++;
+                  setPhotoStatus('');
+                  setFat(e.target.value);
+                }}
               />
             </label>
             <label>
@@ -291,7 +353,11 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
               aria-label="Food name"
               placeholder="Food name"
               value={foodName}
-              onChange={(e) => setFoodName(e.target.value)}
+              onChange={(e) => {
+                latest.current++;
+                setPhotoStatus('');
+                setFoodName(e.target.value);
+              }}
               className="rounded border px-3 py-1.5 text-sm"
             />
             <input
@@ -302,7 +368,11 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
               required
               type="number"
               value={calories}
-              onChange={(e) => setCalories(e.target.value)}
+              onChange={(e) => {
+                latest.current++;
+                setPhotoStatus('');
+                setCalories(e.target.value);
+              }}
               className="w-28 rounded border px-3 py-1.5 text-sm"
             />
             <button
