@@ -100,9 +100,8 @@ export default defineConfig(({ mode }) => {
               )
                 return 'vendor-scanners';
               if (id.includes('@dnd-kit')) return 'vendor-dnd';
-              // Everything else (React, utilities, auth ) together to avoid dependency issues
-              // This ensures React loads before anything that depends on it
-              return 'vendor-others';
+              // Let Vite share the remaining modules along route boundaries.
+              // A single catch-all vendor bundle also loads every lazy tool at startup.
             }
           },
         },
@@ -111,8 +110,8 @@ export default defineConfig(({ mode }) => {
     },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './src'),
-        '@workspace/shared': path.resolve(__dirname, '../shared'),
+        '@': path.resolve(import.meta.dirname, './src'),
+        '@workspace/shared': path.resolve(import.meta.dirname, '../shared'),
       },
       dedupe: ['react', 'react-dom'],
     },

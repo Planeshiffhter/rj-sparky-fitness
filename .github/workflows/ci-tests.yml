@@ -60,10 +60,10 @@ jobs:
       migrations: ${{ github.event_name == 'workflow_dispatch' || github.event.forced || github.event.before == '0000000000000000000000000000000000000000' || steps.filter.outputs.migrations == 'true' }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Check for changes
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: github.event_name != 'workflow_dispatch' && !github.event.forced && github.event.before != '0000000000000000000000000000000000000000'
         with:
@@ -229,15 +229,15 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "26"
           cache: "pnpm"
@@ -257,13 +257,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "26"
           cache: "pnpm"
@@ -287,7 +287,7 @@ jobs:
           NODE_ENV: test
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: frontend-coverage
@@ -306,13 +306,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           # 22.5 or newer: the offline tests run their SQL on Node's built-in
           # SQLite (node:sqlite). 24 matches the other jobs.
@@ -332,7 +332,7 @@ jobs:
           NODE_ENV: test
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: mobile-coverage
@@ -350,13 +350,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "26"
           cache: "pnpm"
@@ -382,7 +382,7 @@ jobs:
           SKIP_RLS_MATRIX: "1"
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: server-coverage
@@ -416,13 +416,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "26"
           cache: "pnpm"
@@ -460,14 +460,31 @@ jobs:
       # The schema + RLS policies are now applied and the non-superuser app role
       # exists, so the permission matrix can verify every table's real RLS
       # behaviour as the app role (superuser DB user seeds, app role is enforced).
-      - name: Verify RLS, Strava cleanup, OIDC providers, Better Auth schema, sign-in rate limits, provider sync claims, sleep entry and custom category uniqueness, concurrent check-ins, grouped workout locking, calorie rule history, linking a synced strength session, optional feature choices, one Active Calories entry per day, one custom measurement reading per slot, every symptom reading kept, overlapping workout edits, riding out a database restart, weekly goal plans, releasing sync claims on shutdown, restoring beside the live database and swapping it in, one scheduled job run per tick across instances, one food import per user across instances, family delegation with stored grants, migration transactions, startup RLS apply, per-address limits shared across instances, a shared COROS download budget, demo account seeding across instances and startup locking, Active Calories kept through a workout re-sync, chatbot coach and exercise aggregates, logging a whole workout from chat, food search by usage and merging duplicate foods
+      - name: Verify all integration suites against the migrated database
         run: |
-          pnpm exec vitest run --no-file-parallelism tests/hevyWorkoutPersistence.integration.test.ts
-          # One file at a time: the cleanup migration tests and other files' fixture deletes lock the same tables and can deadlock.
-          pnpm exec vitest run --no-file-parallelism tests/rlsPermissionMatrix.integration.test.ts tests/stravaActivityDetailCleanup.integration.test.ts tests/betterAuthSchemaCheck.integration.test.ts tests/oidcProviderRepository.integration.test.ts tests/authRateLimitDatabase.integration.test.ts tests/providerSyncClaim.integration.test.ts tests/uniqueWrites.integration.test.ts tests/checkInConcurrentWrites.integration.test.ts tests/groupedWorkoutLockOrder.integration.test.ts tests/calorieRuleHistory.integration.test.ts tests/exerciseCalorieLink.integration.test.ts tests/exerciseProgressModality.integration.test.ts tests/featureChoices.integration.test.ts tests/activeCaloriesConcurrentWrites.integration.test.ts tests/customMeasurementConcurrentWrites.integration.test.ts tests/symptomSeverityRace.integration.test.ts tests/workoutUpdateConcurrentWrites.integration.test.ts tests/dbConnectRetry.integration.test.ts tests/weeklyGoalPlans.integration.test.ts tests/migrationTransactions.integration.test.ts tests/shutdownDrain.integration.test.ts tests/rlsPolicyApply.integration.test.ts tests/ipRateLimit.integration.test.ts tests/restoreSwap.integration.test.ts tests/scheduledJobs.integration.test.ts tests/bulkImports.integration.test.ts tests/onBehalfOf.integration.test.ts tests/checkInPhotoFileAccess.integration.test.ts tests/corosFitBudget.integration.test.ts tests/demoSeedConcurrency.integration.test.ts tests/healthResyncActiveCalories.integration.test.ts tests/waterAggregateLock.integration.test.ts tests/coachAggregates.integration.test.ts tests/dayStatus.integration.test.ts tests/logWorkout.integration.test.ts tests/foodUsageSearch.integration.test.ts
-          # Initialization reapplies policies, so run it after the other database tests.
-          RUN_DATABASE_INITIALIZATION_TEST=1 pnpm exec vitest run tests/initializeDatabase.integration.test.ts
+          set -euo pipefail
+          run_database_suite() {
+            local report="$RUNNER_TEMP/database-$1.json"
+            shift
+            pnpm exec vitest run --no-file-parallelism --reporter=default --reporter=json --outputFile="$report" "$@"
+            node ../scripts/ci/verify-pr-evidence.mjs --test-report "$report"
+          }
+
+          # Hevy needs a fresh schema. Initialization reapplies policies and goes last.
+          first=tests/hevyWorkoutPersistence.integration.test.ts
+          last=tests/initializeDatabase.integration.test.ts
+          middle=()
+          for suite in tests/*.integration.test.ts; do
+            if [[ "$suite" != "$first" && "$suite" != "$last" ]]; then
+              middle+=("$suite")
+            fi
+          done
+          run_database_suite hevy "$first"
+          # Migrations and fixture deletes can lock the same tables. Keep files serial.
+          run_database_suite integration "${middle[@]}"
+          RUN_DATABASE_INITIALIZATION_TEST=1 run_database_suite initialization "$last"
         env:
+          REQUIRE_SCHEMA_PARITY: "1"
           # Default-on (SKIP_RLS_MATRIX unset) — runs against the Postgres this
           # job provisions, with policies already applied by the steps above.
           # betterAuthSchemaCheck catches a Better Auth upgrade that expects
@@ -514,16 +531,16 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # Full history so the base commit is reachable for the swap below.
           fetch-depth: 0
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "26"
           cache: "pnpm"
@@ -584,10 +601,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: "pip"
@@ -610,7 +627,7 @@ jobs:
           fi
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: garmin-coverage
@@ -638,7 +655,7 @@ jobs:
       LOCAL_IMAGE: rj-sparky-fitness-ci:${{ matrix.service }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: Validate Dockerfile

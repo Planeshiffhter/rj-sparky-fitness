@@ -990,23 +990,20 @@ async function getExerciseDeletionImpact(
       [exerciseId]
     );
     const exerciseOwnerId = exerciseOwnerResult.rows[0]?.user_id;
-    const currentUserReferencesQueries = [
-      client.query(
+    const currentUserReferencesResults = [
+      await client.query(
         'SELECT COUNT(*) FROM exercise_entries WHERE exercise_id = $1 AND user_id = $2',
         [exerciseId, authenticatedUserId]
       ),
-      client.query(
+      await client.query(
         'SELECT COUNT(*) FROM workout_plan_template_assignments wpta JOIN workout_plan_templates wpt ON wpta.template_id = wpt.id WHERE wpta.exercise_id = $1 AND wpt.user_id = $2',
         [exerciseId, authenticatedUserId]
       ),
-      client.query(
+      await client.query(
         'SELECT COUNT(*) FROM workout_preset_exercises wpe JOIN workout_presets wp ON wpe.workout_preset_id = wp.id WHERE wpe.exercise_id = $1 AND wp.user_id = $2',
         [exerciseId, authenticatedUserId]
       ),
     ];
-    const currentUserReferencesResults = await Promise.all(
-      currentUserReferencesQueries
-    );
     const currentUserExerciseEntriesCount = parseInt(
       currentUserReferencesResults[0].rows[0].count,
       10
@@ -1023,23 +1020,20 @@ async function getExerciseDeletionImpact(
       currentUserExerciseEntriesCount +
       currentUserWorkoutPlansCount +
       currentUserWorkoutPresetsCount;
-    const otherUserReferencesQueries = [
-      systemClient.query(
+    const otherUserReferencesResults = [
+      await systemClient.query(
         'SELECT COUNT(*) FROM exercise_entries WHERE exercise_id = $1 AND user_id != $2',
         [exerciseId, authenticatedUserId]
       ),
-      systemClient.query(
+      await systemClient.query(
         'SELECT COUNT(*) FROM workout_plan_template_assignments wpta JOIN workout_plan_templates wpt ON wpta.template_id = wpt.id WHERE wpta.exercise_id = $1 AND wpt.user_id != $2',
         [exerciseId, authenticatedUserId]
       ),
-      systemClient.query(
+      await systemClient.query(
         'SELECT COUNT(*) FROM workout_preset_exercises wpe JOIN workout_presets wp ON wpe.workout_preset_id = wp.id WHERE wpe.exercise_id = $1 AND wp.user_id != $2',
         [exerciseId, authenticatedUserId]
       ),
     ];
-    const otherUserReferencesResults = await Promise.all(
-      otherUserReferencesQueries
-    );
     const otherUserExerciseEntriesCount = parseInt(
       otherUserReferencesResults[0].rows[0].count,
       10

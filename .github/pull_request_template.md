@@ -80,3 +80,21 @@ Drag and drop your screenshots or recording here.
 ## Notes for Reviewers
 
 > Optional — use this for anything that doesn't fit above: known tradeoffs, areas you'd like specific feedback on, questions you have or context that helps reviewers.
+
+## Acceptance Evidence
+| Feature ID | Layer 1 (SQL + RLS + Live pg Repo) | Layer 2 (Crypto + Invariants) | Layer 3 (Auth Guard + Zod Route + Alias) | Layer 4 (Mounted UI + Tests) |
+| :--- | :--- | :--- | :--- | :--- |
+| `Part of #1` / `Part of #2` | | | | |
+
+## Negative-Case / Before-Fix Proof
+- Document exact failing/negative assertions verified (401 spoofed/missing credentials, 403 cross-tenant/header mismatch/viewer write, 400 validation/cycle, 409 version conflict, 429 rate-limit/budget).
+
+## Verification Commands
+- [ ] `(cd shared && pnpm run validate)`
+- [ ] `(cd SparkyFitnessServer && pnpm run validate)`
+- [ ] `(cd SparkyFitnessFrontend && pnpm run validate)`
+- [ ] Vitest JSON report (100% passed, 0 failed, 0 skipped) + Jest (100% passed)
+- [ ] `node --test scripts/ci/verify-pr-evidence.test.mjs`
+- [ ] `node scripts/ci/verify-pr-evidence.mjs --diff ... --test-report ...` -> `PR_EVIDENCE_PASSED`
+- [ ] Master tracker safety: uses `Part of #1` or `Part of #2` (NEVER `Closes`/`Fixes`)
+- [ ] Incomplete PRs remain in Draft

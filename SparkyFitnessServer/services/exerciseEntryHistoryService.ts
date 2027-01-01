@@ -413,100 +413,75 @@ async function getExerciseEntryHistorySessions(
   >();
   const allExerciseEntryIds: string[] = [];
 
-  const batchQueries: Promise<void>[] = [];
-
   if (presetIds.length > 0) {
-    // Initialize child buckets before parallel fetches so the child-entries
-    // query can safely append regardless of resolution order.
+    // Include presets that have no child entries.
     for (const id of presetIds) {
       presetChildrenMap.set(id, []);
     }
 
     // Preset metadata
-    batchQueries.push(
-      client
-        .query(
-          `SELECT id, workout_preset_id, name, description, notes, source, location,
+    const presetMeta = await client.query(
+      `SELECT id, workout_preset_id, name, description, notes, source, location,
                   finished_at, revision
            FROM exercise_preset_entries WHERE id = ANY($1::uuid[])`,
-          [presetIds]
-        )
-        .then((r: { rows: Record<string, unknown>[] }) => {
-          for (const row of r.rows) {
-            presetMetaMap.set(row.id as string, row);
-          }
-        })
+      [presetIds]
     );
+    for (const row of presetMeta.rows as Record<string, unknown>[]) {
+      presetMetaMap.set(row.id as string, row);
+    }
 
     // Child exercise entries for presets
-    batchQueries.push(
-      client
-        .query(
-          `SELECT ee.*, ${SETS_SUBQUERY}, ${HEALTH_ACTIVITY_TYPE_SUBQUERY}
+    const presetChildren = await client.query(
+      `SELECT ee.*, ${SETS_SUBQUERY}, ${HEALTH_ACTIVITY_TYPE_SUBQUERY}
            FROM exercise_entries ee
            WHERE ee.exercise_preset_entry_id = ANY($1::uuid[])
            ORDER BY ee.sort_order ASC, ee.created_at ASC`,
-          [presetIds]
-        )
-        .then((r: { rows: Record<string, unknown>[] }) => {
-          for (const row of r.rows) {
-            const entry = _buildExerciseEntryWithSnapshot(row);
-            allExerciseEntryIds.push(entry.id);
-            const presetId = row.exercise_preset_entry_id as string;
-            const children = presetChildrenMap.get(presetId);
-            if (children) {
-              children.push(entry);
-            }
-          }
-        })
+      [presetIds]
     );
+    for (const row of presetChildren.rows as Record<string, unknown>[]) {
+      const entry = _buildExerciseEntryWithSnapshot(row);
+      allExerciseEntryIds.push(entry.id);
+      const presetId = row.exercise_preset_entry_id as string;
+      const children = presetChildrenMap.get(presetId);
+      if (children) {
+        children.push(entry);
+      }
+    }
 
     // Preset-level activity details (raw provider dumps stripped of payload — see
     // RAW_PROVIDER_DUMP_DETAIL_TYPES)
-    batchQueries.push(
-      client
-        .query(
-          `SELECT ${ACTIVITY_DETAIL_COLUMNS_MASKED}
+    const presetActivity = await client.query(
+      `SELECT ${ACTIVITY_DETAIL_COLUMNS_MASKED}
            FROM exercise_entry_activity_details
            WHERE exercise_preset_entry_id = ANY($1::uuid[])`,
-          [presetIds, RAW_PROVIDER_DUMP_DETAIL_TYPES]
-        )
-        .then((r: { rows: ActivityDetailRow[] }) => {
-          for (const row of r.rows) {
-            const presetId = row.exercise_preset_entry_id as string;
-            if (!presetActivityMap.has(presetId)) {
-              presetActivityMap.set(presetId, []);
-            }
-            presetActivityMap.get(presetId)!.push(row);
-          }
-        })
+      [presetIds, RAW_PROVIDER_DUMP_DETAIL_TYPES]
     );
+    for (const row of presetActivity.rows as ActivityDetailRow[]) {
+      const presetId = row.exercise_preset_entry_id as string;
+      if (!presetActivityMap.has(presetId)) {
+        presetActivityMap.set(presetId, []);
+      }
+      presetActivityMap.get(presetId)!.push(row);
+    }
   }
 
   if (individualIds.length > 0) {
     // Individual exercise entries
-    batchQueries.push(
-      client
-        .query(
-          `SELECT ee.*, ${SETS_SUBQUERY}, ${HEALTH_ACTIVITY_TYPE_SUBQUERY}
+    const individualEntries = await client.query(
+      `SELECT ee.*, ${SETS_SUBQUERY}, ${HEALTH_ACTIVITY_TYPE_SUBQUERY}
            FROM exercise_entries ee
            WHERE ee.id = ANY($1::uuid[])`,
-          [individualIds]
-        )
-        .then((r: { rows: Record<string, unknown>[] }) => {
-          for (const row of r.rows) {
-            const entry = _buildExerciseEntryWithSnapshot(row);
-            allExerciseEntryIds.push(entry.id);
-            individualMap.set(entry.id, {
-              ...entry,
-              name: (row.exercise_name as string) ?? null,
-            });
-          }
-        })
+      [individualIds]
     );
+    for (const row of individualEntries.rows as Record<string, unknown>[]) {
+      const entry = _buildExerciseEntryWithSnapshot(row);
+      allExerciseEntryIds.push(entry.id);
+      individualMap.set(entry.id, {
+        ...entry,
+        name: (row.exercise_name as string) ?? null,
+      });
+    }
   }
-
-  await Promise.all(batchQueries);
 
   // Entry-level activity details (for both preset children and individuals; raw
   // provider dumps stripped of payload — see RAW_PROVIDER_DUMP_DETAIL_TYPES)
@@ -628,16 +603,18 @@ export async function getExerciseEntryHistory(
   const offset = (page - 1) * pageSize;
   const client = await getClient(targetUserId);
   try {
-    const [sessions, totalCount] = await Promise.all([
-      getExerciseEntryHistorySessions(
-        client,
-        targetUserId,
-        pageSize,
-        offset,
-        exerciseId
-      ),
-      countExerciseEntrySessions(client, targetUserId, exerciseId),
-    ]);
+    const sessions = await getExerciseEntryHistorySessions(
+      client,
+      targetUserId,
+      pageSize,
+      offset,
+      exerciseId
+    );
+    const totalCount = await countExerciseEntrySessions(
+      client,
+      targetUserId,
+      exerciseId
+    );
 
     return {
       sessions,
@@ -685,24 +662,22 @@ async function _getExerciseEntriesByDateWithClient(
   userId: string,
   selectedDate: string
 ): Promise<ExerciseSessionResponse[]> {
-  // Fetch preset entries and all exercise entries for the date in parallel
-  const [presetResult, entriesResult] = await Promise.all([
-    client.query(
-      `SELECT id, workout_preset_id, name, description, notes, source, location, created_at,
+  // A checked-out PostgreSQL client executes one statement at a time.
+  const presetResult = await client.query(
+    `SELECT id, workout_preset_id, name, description, notes, source, location, created_at,
              finished_at, revision
        FROM exercise_preset_entries
        WHERE user_id = $1 AND entry_date = $2
        ORDER BY created_at ASC`,
-      [userId, selectedDate]
-    ),
-    client.query(
-      `SELECT ee.*, ${SETS_SUBQUERY}, ${HEALTH_ACTIVITY_TYPE_SUBQUERY}
+    [userId, selectedDate]
+  );
+  const entriesResult = await client.query(
+    `SELECT ee.*, ${SETS_SUBQUERY}, ${HEALTH_ACTIVITY_TYPE_SUBQUERY}
        FROM exercise_entries ee
        WHERE ee.user_id = $1 AND ee.entry_date = $2
        ORDER BY ee.sort_order ASC, ee.created_at ASC`,
-      [userId, selectedDate]
-    ),
-  ]);
+    [userId, selectedDate]
+  );
 
   const presetRows = presetResult.rows as Record<string, unknown>[];
   const entryRows = entriesResult.rows as Record<string, unknown>[];
@@ -745,52 +720,38 @@ async function _getExerciseEntriesByDateWithClient(
   const entryActivityMap = new Map<string, ActivityDetailRow[]>();
   const presetActivityMap = new Map<string, ActivityDetailRow[]>();
 
-  const activityQueries: Promise<void>[] = [];
-
   // Raw provider dumps stripped of payload — see RAW_PROVIDER_DUMP_DETAIL_TYPES.
   if (allEntryIds.length > 0) {
-    activityQueries.push(
-      client
-        .query(
-          `SELECT ${ACTIVITY_DETAIL_COLUMNS_MASKED}
+    const entryDetails = await client.query(
+      `SELECT ${ACTIVITY_DETAIL_COLUMNS_MASKED}
            FROM exercise_entry_activity_details
            WHERE exercise_entry_id = ANY($1::uuid[])`,
-          [allEntryIds, RAW_PROVIDER_DUMP_DETAIL_TYPES]
-        )
-        .then((r: { rows: ActivityDetailRow[] }) => {
-          for (const row of r.rows) {
-            const eid = row.exercise_entry_id as string;
-            if (!entryActivityMap.has(eid)) {
-              entryActivityMap.set(eid, []);
-            }
-            entryActivityMap.get(eid)!.push(row);
-          }
-        })
+      [allEntryIds, RAW_PROVIDER_DUMP_DETAIL_TYPES]
     );
+    for (const row of entryDetails.rows as ActivityDetailRow[]) {
+      const eid = row.exercise_entry_id as string;
+      if (!entryActivityMap.has(eid)) {
+        entryActivityMap.set(eid, []);
+      }
+      entryActivityMap.get(eid)!.push(row);
+    }
   }
 
   if (presetIds.length > 0) {
-    activityQueries.push(
-      client
-        .query(
-          `SELECT ${ACTIVITY_DETAIL_COLUMNS_MASKED}
+    const presetDetails = await client.query(
+      `SELECT ${ACTIVITY_DETAIL_COLUMNS_MASKED}
            FROM exercise_entry_activity_details
            WHERE exercise_preset_entry_id = ANY($1::uuid[])`,
-          [presetIds, RAW_PROVIDER_DUMP_DETAIL_TYPES]
-        )
-        .then((r: { rows: ActivityDetailRow[] }) => {
-          for (const row of r.rows) {
-            const pid = row.exercise_preset_entry_id as string;
-            if (!presetActivityMap.has(pid)) {
-              presetActivityMap.set(pid, []);
-            }
-            presetActivityMap.get(pid)!.push(row);
-          }
-        })
+      [presetIds, RAW_PROVIDER_DUMP_DETAIL_TYPES]
     );
+    for (const row of presetDetails.rows as ActivityDetailRow[]) {
+      const pid = row.exercise_preset_entry_id as string;
+      if (!presetActivityMap.has(pid)) {
+        presetActivityMap.set(pid, []);
+      }
+      presetActivityMap.get(pid)!.push(row);
+    }
   }
-
-  await Promise.all(activityQueries);
 
   // Attach activity details to entries
   const mapActivityDetails = (
@@ -964,21 +925,19 @@ export async function getGroupedExerciseSessionByIdWithClient(
   // Children follow the workout's own order (sort_order), never entry_time: a
   // live session stamps entry_time when an exercise's first set is logged, so
   // logging out of order would otherwise reorder the workout on every save.
-  const [childEntriesResult, presetActivityResult] = await Promise.all([
-    client.query(
-      `SELECT ee.*, ${SETS_SUBQUERY}, ${HEALTH_ACTIVITY_TYPE_SUBQUERY}
+  const childEntriesResult = await client.query(
+    `SELECT ee.*, ${SETS_SUBQUERY}, ${HEALTH_ACTIVITY_TYPE_SUBQUERY}
        FROM exercise_entries ee
        WHERE ee.user_id = $1 AND ee.exercise_preset_entry_id = $2
        ORDER BY ee.sort_order ASC, ee.created_at ASC
        ${lockExerciseEntries ? 'FOR UPDATE OF ee' : ''}`,
-      [targetUserId, presetEntryId]
-    ),
-    client.query(
-      `SELECT * FROM exercise_entry_activity_details
+    [targetUserId, presetEntryId]
+  );
+  const presetActivityResult = await client.query(
+    `SELECT * FROM exercise_entry_activity_details
        WHERE exercise_preset_entry_id = $1`,
-      [presetEntryId]
-    ),
-  ]);
+    [presetEntryId]
+  );
 
   const childRows = childEntriesResult.rows as Record<string, unknown>[];
   const childEntryIds = childRows.map((row) => row.id as string);

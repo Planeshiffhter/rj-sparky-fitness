@@ -32,6 +32,19 @@
  * a database is up.
  */
 import pg from 'pg';
+import express from 'express';
+// @ts-expect-error TS7016 — the workspace does not ship supertest declarations
+import request from 'supertest';
+import {
+  createProdAuthGuard,
+  signHmacToken,
+} from '../middleware/prodAuthGuard.js';
+import {
+  admitFeature,
+  TenantResilienceController,
+  reserve,
+  persistOutcome,
+} from '../core/prod/tenantAdmission.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import exerciseDb from '../models/exercise.js';
@@ -164,6 +177,192 @@ describe.runIf(RUN)('RLS permission matrix', () => {
   });
 
   // ---------------------------------------------------------------------------
+  describe('R14 feature isolation and shared admission', () => {
+    it('merges concurrent idempotency reservations and prevents cross-profile outbox reads and writes', async () => {
+      const insert = `INSERT INTO public.r14_f13_cloudevents_outbox
+        (tenant_id,idempotency_key,payload_hash,event_type,event_source,event_subject,workflow_target,cloudevent_envelope)
+        VALUES ($1,$2,repeat('a',64),'workout.saved','/workouts','1','sync','{"specversion":"1.0"}')
+        ON CONFLICT (tenant_id,idempotency_key) DO NOTHING RETURNING id`;
+      const key = randomUUID();
+      const race = await Promise.all(
+        Array.from({ length: 4 }, async () => {
+          const client = await getClient(OWNER, OWNER);
+          try {
+            return (await client.query(insert, [OWNER, key])).rowCount;
+          } finally {
+            client.release();
+          }
+        })
+      );
+      expect(race.filter((n) => n === 1)).toHaveLength(1);
+      const client = await getClient(OWNER, D.reports);
+      try {
+        expect(
+          (
+            await client.query(
+              'SELECT id FROM public.r14_f13_cloudevents_outbox WHERE tenant_id=$1',
+              [OWNER]
+            )
+          ).rowCount
+        ).toBe(0);
+        await expect(
+          client.query(insert, [OWNER, randomUUID()])
+        ).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        client.release();
+      }
+    });
+
+    it('allows one explicit read scope, denies writes, rejects an override and honors revocation', async () => {
+      const owner = await getClient(OWNER, OWNER);
+      const coach = await getClient(OWNER, D.diary);
+      const grant = `INSERT INTO public.r14_f09_rebac_policies
+       (tenant_id,created_by,subject_type,subject_id,object_type,object_id,relation,effect,idempotency_key,payload_hash)
+       VALUES ($1,$1,'user',$2,'fitness_feature','f05','read',$3,$4,repeat('b',64)) RETURNING id`;
+      const read = () =>
+        coach.query(
+          'SELECT id FROM public.r14_f05_coach_client_portals WHERE tenant_id=$1',
+          [OWNER]
+        );
+      try {
+        await owner.query(
+          `INSERT INTO public.r14_f05_coach_client_portals
+          (tenant_id,coach_actor_id,portal_name,client_email_hash,coach_notes_ciphertext,coach_notes_iv,coach_notes_auth_tag,grant_signature,idempotency_key)
+          VALUES ($1,$1,'test',repeat('a',64),'cipher','iv','tag',repeat('c',64),$2)`,
+          [OWNER, randomUUID()]
+        );
+        expect((await read()).rowCount).toBe(0);
+        await owner.query(grant, [OWNER, D.diary, 'allow', randomUUID()]);
+        expect((await read()).rowCount).toBe(1);
+        expect(
+          (
+            await coach.query(
+              'UPDATE public.r14_f05_coach_client_portals SET portal_name=$1 WHERE tenant_id=$2',
+              ['other', OWNER]
+            )
+          ).rowCount
+        ).toBe(0);
+        expect(
+          (
+            await coach.query(
+              'SELECT public.r14_has_delegation($1,$2,false) AS allowed',
+              [OWNER, 'f49']
+            )
+          ).rows[0].allowed
+        ).toBe(false);
+        await owner.query(grant, [OWNER, D.diary, 'deny', randomUUID()]);
+        expect((await read()).rowCount).toBe(0);
+        await owner.query(
+          "UPDATE public.r14_f09_rebac_policies SET deleted_at=NOW() WHERE tenant_id=$1 AND object_id='f05'",
+          [OWNER]
+        );
+        expect((await read()).rowCount).toBe(0);
+      } finally {
+        owner.release();
+        coach.release();
+      }
+    });
+
+    it('uses a single authenticated PostgreSQL budget across HTTP aliases and isolates the health route', async () => {
+      const signingSecret = randomUUID();
+      const token = signHmacToken(
+        {
+          sub: OWNER,
+          tenantId: OWNER,
+          roles: ['member'],
+          exp: Math.floor(Date.now() / 1000) + 120,
+        },
+        signingSecret
+      );
+      const app = express();
+      const guard = createProdAuthGuard({ feature: 'f01', signingSecret });
+      const controller = new TenantResilienceController();
+      app.use(['/diary', '/alias'], guard, admitFeature('f01'), (_req, res) => {
+        res.json({
+          spent: controller.consumeRateToken(OWNER),
+          second: controller.consumeRateToken(OWNER),
+          degraded: controller.isTenantDegraded(OWNER),
+        });
+      });
+      const call = (path: string) =>
+        request(app)
+          .get(path)
+          .set('Authorization', 'Bearer ' + token);
+      await request(app).get('/diary').expect(401);
+      await call('/diary').expect(200, {
+        spent: true,
+        second: false,
+        degraded: false,
+      });
+      const client = await getClient(OWNER, OWNER);
+      try {
+        await client.query(
+          `UPDATE public.r14_runtime_limits SET tokens=0, last_refill=clock_timestamp()+interval '1 minute'
+           WHERE tenant_id=$1 AND feature='f01'`,
+          [OWNER]
+        );
+        await call('/alias').expect('Retry-After', '1').expect(429);
+        await client.query(
+          `UPDATE public.r14_runtime_limits SET tokens=5, last_refill=clock_timestamp(),
+           failures=array_fill(clock_timestamp(), ARRAY[5]) WHERE tenant_id=$1 AND feature='f01'`,
+          [OWNER]
+        );
+        await call('/diary').expect('Retry-After', '30').expect(503);
+        await call('/alias/healthz').expect(200, {
+          spent: true,
+          second: false,
+          degraded: true,
+        });
+      } finally {
+        client.release();
+      }
+    });
+
+    it('shares an atomic bucket, rolling failures and explicit degraded state between clients', async () => {
+      const f = 'f80';
+      const calls = await Promise.all(
+        Array.from({ length: 4 }, () => reserve(OWNER, OWNER, f, 1))
+      );
+      expect(calls.some(Boolean)).toBe(true);
+      const client = await getClient(OWNER, OWNER);
+      try {
+        await client.query(
+          "UPDATE public.r14_runtime_limits SET tokens=0,last_refill=clock_timestamp()+interval '1 second' WHERE tenant_id=$1 AND feature=$2",
+          [OWNER, f]
+        );
+        expect(await reserve(OWNER, OWNER, f, 1)).toBeUndefined();
+        await client.query(
+          "UPDATE public.r14_runtime_limits SET last_refill=clock_timestamp()-interval '1 minute' WHERE tenant_id=$1 AND feature=$2",
+          [OWNER, f]
+        );
+        await Promise.all(
+          Array.from({ length: 6 }, () =>
+            persistOutcome(OWNER, OWNER, f, true, true)
+          )
+        );
+        expect(await reserve(OWNER, OWNER, f, 30)).toMatchObject({
+          degraded: true,
+          failures: 5,
+        });
+        expect(await reserve(D.none, D.none, f, 30)).toMatchObject({
+          degraded: false,
+          failures: 0,
+        });
+        await client.query(
+          "UPDATE public.r14_runtime_limits SET failures=ARRAY[clock_timestamp()-interval '31 seconds'] WHERE tenant_id=$1 AND feature=$2",
+          [OWNER, f]
+        );
+        await persistOutcome(OWNER, OWNER, f, false, false);
+        expect(await reserve(OWNER, OWNER, f, 30)).toMatchObject({
+          degraded: false,
+          failures: 0,
+        });
+      } finally {
+        client.release();
+      }
+    });
+  });
+
   // Part A — policy wiring. Asserts EVERY RLS-enabled table is classified into a
   // domain, and that each table's policies reference the expected helper.
   //
@@ -340,6 +539,90 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     challenge_results: 'custom',
     challenge_rule_changes: 'custom',
     challenge_score_queue: 'custom',
+    r14_runtime_limits: 'custom',
+    r14_f01_nutrition_logs: 'custom',
+    r14_f01_usage_ledger: 'custom',
+    r14_f02_workout_plans: 'custom',
+    r14_f02_plan_exercises: 'custom',
+    r14_f03_wearable_sync_jobs: 'custom',
+    r14_f04_biometric_readiness: 'custom',
+    r14_f05_coach_client_portals: 'custom',
+    r14_f05_portal_policies: 'custom',
+    r14_f06_habit_streaks: 'custom',
+    r14_f07_offline_workout_sync: 'custom',
+    r14_f08_zk_health_vault: 'custom',
+    r14_f09_rebac_policies: 'custom',
+    r14_f10_ai_routing_traces: 'custom',
+    r14_f11_telemetry_slo_windows: 'custom',
+    r14_f12_mcp_tool_invocations: 'custom',
+    r14_f13_cloudevents_outbox: 'custom',
+    r14_f14_search_sync_checkpoints: 'custom',
+    r14_f15_ci_quality_snapshots: 'custom',
+    r14_f16_api_key_grants: 'custom',
+    r14_f17_storage_partition_catalog: 'custom',
+    r14_f18_security_audit_ledger: 'custom',
+    r14_f19_onboarding_progress: 'custom',
+    r14_f20_billing_entitlements: 'custom',
+    rj_sparky_fitness_perf_benchmark_runs_f21: 'custom',
+    rj_sparky_fitness_collab_crdt_snapshots_f22: 'custom',
+    rj_sparky_fitness_report_schedules_f23: 'custom',
+    rj_sparky_fitness_document_export_jobs_f24: 'custom',
+    rj_sparky_fitness_experiment_assignments_f25: 'custom',
+    rj_sparky_fitness_comms_delivery_log_f26: 'custom',
+    rj_sparky_fitness_enterprise_scim_sync_f27: 'custom',
+    rj_sparky_fitness_graph_sync_entities_f28: 'custom',
+    rj_sparky_fitness_audio_media_sessions_f29: 'custom',
+    rj_sparky_fitness_ocr_extraction_jobs_f30: 'custom',
+    rj_sparky_fitness_deployment_release_meta_f31: 'custom',
+    rj_sparky_fitness_installed_extensions_f32: 'custom',
+    rj_sparky_fitness_i18n_override_bundles_f33: 'custom',
+    rj_sparky_fitness_mobile_sync_cursors_f34: 'custom',
+    rj_sparky_fitness_autonomous_agent_runs_f35: 'custom',
+    rj_sparky_fitness_regional_shard_directory_f36: 'custom',
+    rj_sparky_fitness_ecosystem_federation_links_f37: 'custom',
+    rj_sparky_fitness_standalone_web_profiles_f38: 'custom',
+    rj_sparky_fitness_desktop_sync_sessions_f39: 'custom',
+    rj_sparky_fitness_platform_integration_bindings_f40: 'custom',
+    rj_sparky_fitness_kalman_tdee_estimates_f41: 'custom',
+    rj_sparky_fitness_wearable_hub_syncs_f42: 'custom',
+    rj_sparky_fitness_readiness_strain_scores_f43: 'custom',
+    rj_sparky_fitness_barcode_label_scans_f44: 'custom',
+    rj_sparky_fitness_multimodal_meal_logs_f45: 'custom',
+    rj_sparky_fitness_grocery_meal_plans_f46: 'custom',
+    rj_sparky_fitness_hypertrophy_deload_plans_f47: 'custom',
+    rj_sparky_fitness_endurance_race_models_f48: 'custom',
+    rj_sparky_fitness_trainer_coach_rosters_f49: 'custom',
+    rj_sparky_fitness_corporate_challenges_f50: 'custom',
+    rj_sparky_fitness_hr_wellness_roi_f51: 'custom',
+    rj_sparky_fitness_cycle_synced_plans_f52: 'custom',
+    rj_sparky_fitness_healthspan_scores_f53: 'custom',
+    rj_sparky_fitness_fhir_r4_exports_f54: 'custom',
+    rj_sparky_fitness_offline_sqlite_syncs_f55: 'custom',
+    rj_sparky_fitness_cgm_biomarker_overlays_f56: 'custom',
+    rj_sparky_fitness_voice_gym_sessions_f57: 'custom',
+    rj_sparky_fitness_barbell_form_sessions_f58: 'custom',
+    rj_sparky_fitness_cbt_habit_loops_f59: 'custom',
+    rj_sparky_fitness_family_pod_plans_f60: 'custom',
+    rj_sparky_fitness_client_progress_packs_f61: 'custom',
+    rj_sparky_fitness_hris_sso_provisioning_f62: 'custom',
+    rj_sparky_fitness_wellness_stipend_ledger_f63: 'custom',
+    rj_sparky_fitness_pt_webrtc_sessions_f64: 'custom',
+    rj_sparky_fitness_circadian_sleep_plans_f65: 'custom',
+    rj_sparky_fitness_fit_wrapped_reels_f66: 'custom',
+    rj_sparky_fitness_regional_cuisine_graph_f67: 'custom',
+    rj_sparky_fitness_menu_macro_recs_f68: 'custom',
+    rj_sparky_fitness_glp1_protein_guard_f69: 'custom',
+    rj_sparky_fitness_injury_substitutions_f70: 'custom',
+    rj_sparky_fitness_sovereign_packs_f71: 'custom',
+    rj_sparky_fitness_retention_experiments_f72: 'custom',
+    rj_sparky_fitness_coach_marketplace_f73: 'custom',
+    rj_sparky_fitness_wellness_mcp_grants_f74: 'custom',
+    rj_sparky_fitness_hydration_sweat_models_f75: 'custom',
+    rj_sparky_fitness_whitelabel_gyms_f76: 'custom',
+    rj_sparky_fitness_population_benchmarks_f77: 'custom',
+    rj_sparky_fitness_ergonomic_microbreaks_f78: 'custom',
+    rj_sparky_fitness_openweight_economics_f79: 'custom',
+    rj_sparky_fitness_autonomous_nl_exec_f80: 'custom',
   };
 
   // Expected helper substrings for the generic-policy domains.

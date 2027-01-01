@@ -1050,12 +1050,14 @@ async function getFoodDeletionImpact(
   const systemClient = await getSystemClient();
 
   try {
-    const [publicFoodResult, foodOwnerResult] = await Promise.all([
-      systemClient.query('SELECT shared_with_public FROM foods WHERE id = $1', [
-        foodId,
-      ]),
-      systemClient.query('SELECT user_id FROM foods WHERE id = $1', [foodId]),
-    ]);
+    const publicFoodResult = await systemClient.query(
+      'SELECT shared_with_public FROM foods WHERE id = $1',
+      [foodId]
+    );
+    const foodOwnerResult = await systemClient.query(
+      'SELECT user_id FROM foods WHERE id = $1',
+      [foodId]
+    );
 
     const isPubliclyShared =
       publicFoodResult.rows[0]?.shared_with_public || false;
@@ -1095,70 +1097,57 @@ async function getFoodDeletionImpact(
     const otherUserFoodEntriesCount = otherUserEntriesResult.rows.length;
 
     // Structural reference counts (meals, plans, templates)
-    const [
-      currentUserMealFoodsResult,
-      currentUserMealPlansResult,
-      currentUserTemplatesResult,
-      otherUserMealFoodsResult,
-      otherUserMealPlansResult,
-      otherUserTemplatesResult,
-      otherUserActionTagsResult,
-      otherUserFavoritesResult,
-      otherUserRecipeMappingsResult,
-      otherUserWaterContainersResult,
-    ] = await Promise.all([
-      client.query(
-        'SELECT COUNT(*) FROM meal_foods mf JOIN meals m ON mf.meal_id = m.id WHERE mf.food_id = $1 AND m.user_id = $2',
-        [foodId, authenticatedUserId]
-      ),
-      client.query(
-        'SELECT COUNT(*) FROM meal_plans mp WHERE mp.food_id = $1 AND mp.user_id = $2',
-        [foodId, authenticatedUserId]
-      ),
-      client.query(
-        'SELECT COUNT(*) FROM meal_plan_template_assignments mpta JOIN meal_plan_templates mpt ON mpta.template_id = mpt.id WHERE mpta.food_id = $1 AND mpt.user_id = $2',
-        [foodId, authenticatedUserId]
-      ),
-      systemClient.query(
-        'SELECT COUNT(*) FROM meal_foods mf JOIN meals m ON mf.meal_id = m.id WHERE mf.food_id = $1 AND m.user_id != $2',
-        [foodId, authenticatedUserId]
-      ),
-      systemClient.query(
-        'SELECT COUNT(*) FROM meal_plans mp WHERE mp.food_id = $1 AND mp.user_id != $2',
-        [foodId, authenticatedUserId]
-      ),
-      systemClient.query(
-        'SELECT COUNT(*) FROM meal_plan_template_assignments mpta JOIN meal_plan_templates mpt ON mpta.template_id = mpt.id WHERE mpta.food_id = $1 AND mpt.user_id != $2',
-        [foodId, authenticatedUserId]
-      ),
-      // An action tag stores the food id in JSON, with no foreign key, so a
-      // delete would leave another account's tag pointing at nothing.
-      systemClient.query(
-        `SELECT COUNT(*) FROM action_tags
+    const currentUserMealFoodsResult = await client.query(
+      'SELECT COUNT(*) FROM meal_foods mf JOIN meals m ON mf.meal_id = m.id WHERE mf.food_id = $1 AND m.user_id = $2',
+      [foodId, authenticatedUserId]
+    );
+    const currentUserMealPlansResult = await client.query(
+      'SELECT COUNT(*) FROM meal_plans mp WHERE mp.food_id = $1 AND mp.user_id = $2',
+      [foodId, authenticatedUserId]
+    );
+    const currentUserTemplatesResult = await client.query(
+      'SELECT COUNT(*) FROM meal_plan_template_assignments mpta JOIN meal_plan_templates mpt ON mpta.template_id = mpt.id WHERE mpta.food_id = $1 AND mpt.user_id = $2',
+      [foodId, authenticatedUserId]
+    );
+    const otherUserMealFoodsResult = await systemClient.query(
+      'SELECT COUNT(*) FROM meal_foods mf JOIN meals m ON mf.meal_id = m.id WHERE mf.food_id = $1 AND m.user_id != $2',
+      [foodId, authenticatedUserId]
+    );
+    const otherUserMealPlansResult = await systemClient.query(
+      'SELECT COUNT(*) FROM meal_plans mp WHERE mp.food_id = $1 AND mp.user_id != $2',
+      [foodId, authenticatedUserId]
+    );
+    const otherUserTemplatesResult = await systemClient.query(
+      'SELECT COUNT(*) FROM meal_plan_template_assignments mpta JOIN meal_plan_templates mpt ON mpta.template_id = mpt.id WHERE mpta.food_id = $1 AND mpt.user_id != $2',
+      [foodId, authenticatedUserId]
+    );
+    // An action tag stores the food id in JSON, with no foreign key, so a
+    // delete would leave another account's tag pointing at nothing.
+    const otherUserActionTagsResult = await systemClient.query(
+      `SELECT COUNT(*) FROM action_tags
          WHERE action->>'type' = 'food' AND lower(action->>'food_id') = lower($1)
            AND user_id != $2`,
-        [foodId, authenticatedUserId]
-      ),
-      // These three also point at the library row from other accounts: favorites
-      // and recipe mappings cascade away with it, water containers lose their
-      // linked food. Not shown as separate counts, but they must make the food
-      // "used by others" so deleteFood hides it instead.
-      systemClient.query(
-        'SELECT COUNT(*) FROM food_favorites WHERE food_id = $1 AND user_id != $2',
-        [foodId, authenticatedUserId]
-      ),
-      systemClient.query(
-        'SELECT COUNT(*) FROM recipe_food_mappings WHERE food_id = $1 AND user_id != $2',
-        [foodId, authenticatedUserId]
-      ),
-      systemClient.query(
-        `SELECT COUNT(*) FROM user_water_containers
+      [foodId, authenticatedUserId]
+    );
+    // These three also point at the library row from other accounts: favorites
+    // and recipe mappings cascade away with it, water containers lose their
+    // linked food. Not shown as separate counts, but they must make the food
+    // "used by others" so deleteFood hides it instead.
+    const otherUserFavoritesResult = await systemClient.query(
+      'SELECT COUNT(*) FROM food_favorites WHERE food_id = $1 AND user_id != $2',
+      [foodId, authenticatedUserId]
+    );
+    const otherUserRecipeMappingsResult = await systemClient.query(
+      'SELECT COUNT(*) FROM recipe_food_mappings WHERE food_id = $1 AND user_id != $2',
+      [foodId, authenticatedUserId]
+    );
+    const otherUserWaterContainersResult = await systemClient.query(
+      `SELECT COUNT(*) FROM user_water_containers
          WHERE (linked_food_id = $1
                 OR linked_variant_id IN (SELECT id FROM food_variants WHERE food_id = $1))
            AND user_id != $2`,
-        [foodId, authenticatedUserId]
-      ),
-    ]);
+      [foodId, authenticatedUserId]
+    );
 
     const mealFoodsCount =
       parseInt(currentUserMealFoodsResult.rows[0].count, 10) +

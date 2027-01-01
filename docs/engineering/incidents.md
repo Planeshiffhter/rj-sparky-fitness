@@ -1,0 +1,11 @@
+# Engineering Incident & Root-Cause Catalog (`Planeshiffhter/rj-sparky-fitness`)
+
+This durable catalog records systemic defects discovered during the Phase 0 repository audit and their permanent prevention controls.
+
+| ID | Category | Finding / Root Cause | Permanent Prevention Control |
+| :--- | :--- | :--- | :--- |
+| **INC-001** | Persistence Gap | Prototype feature routes relied on volatile in-memory `Map` adapters or stubs instead of real PostgreSQL `pg` repository queries with RLS enforcement. | Layer 1 rule: every production route must execute parameterized SQL via `getClient(tenantId)` / `PoolLike` against migrated tables registered in `rls_policies.sql`. |
+| **INC-002** | Auth & Identity Spoofing | Unhardened test/route helpers risked trusting raw `x-tenant-id`, `x-actor-id`, `x-actor-roles`, or `x-actor-permissions` headers without server-side DB verification. | Centralized `SparkyFitnessServer/middleware/prodAuthGuard.ts` rejects spoofed-only headers (`401`), enforces tenant matching (`403 TENANT_HEADER_MISMATCH`), and resolves roles exclusively from DB/session state. Enforced by `scripts/ci/verify-pr-evidence.mjs`. |
+| **INC-003** | Hardcoded Secrets & Weak Hashes | Hardcoded fallback signing secrets or non-cryptographic placeholder hashes (FNV-1a, MD5) weaken audit seals and token verification. | Mandatory `node:crypto` (`SHA-256`, `HMAC-SHA256`, `AES-256-GCM`, `timingSafeEqual`) + validated env secret loader (`resolveValidatedSigningSecret`). Enforced by `scripts/ci/verify-pr-evidence.mjs`. |
+| **INC-004** | Unmounted UI | API client modules without mounted interactive React CRUD pages left features unreachable from the application router (`SparkyFitnessFrontend/src/App.tsx`). | Layer 4 rule: every 5-feature batch mounts an interactive CRUD workbench page in `SparkyFitnessFrontend/src/App.tsx` wired via authenticated `fetch()`. |
+| **INC-005** | Unverified PR Evidence | Missing JSON test reports, skipped tests (`it.skip`), or accidental `Closes #1`/`Closes #2` on master tracker issues could merge regressions or prematurely close trackers. | Two-job `.github/workflows/rj-sparky-fitness-verification-gate.yml` + fail-closed `scripts/ci/verify-pr-evidence.mjs`. |
