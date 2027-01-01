@@ -95,7 +95,7 @@ const listQuerySchema = z.object({
 });
 
 const idParamSchema = z.object({
-  id: z.string().trim().min(1).max(128),
+  id: z.uuid(),
 });
 
 export interface F09RebacTenantRouterDeps {
@@ -337,6 +337,23 @@ export function createF09RebacTenantRouter(
         return;
       }
 
+      const tuple = parsedBody.data;
+      if (
+        tuple.object_type === 'fitness_feature' &&
+        (!['f05', 'f49', 'f61', 'f64'].includes(tuple.object_id) ||
+          !['read', 'write'].includes(tuple.relation) ||
+          tuple.subject_type !== 'user' ||
+          !z.uuid().safeParse(tuple.subject_id).success ||
+          Object.keys(tuple.caveat).length)
+      ) {
+        sendError(
+          res,
+          400,
+          'INVALID_GRANT',
+          'Feature grants require a direct user, a supported feature and read or write access.'
+        );
+        return;
+      }
       const idempotencyKey = req.header('idempotency-key')?.trim() || null;
       if (idempotencyKey && idempotencyKey.length > 255) {
         sendError(res, 400, 'VALIDATION_ERROR', 'Idempotency key too long.');
@@ -416,6 +433,10 @@ export function createF09RebacTenantRouter(
       try {
         if (
           parsedBody.data.subject_id !== principal.actorId &&
+          !(
+            principal.authMethod === 'session' &&
+            principal.actorId === principal.tenantId
+          ) &&
           !principal.roles.some((role) => role === 'admin' || role === 'owner')
         ) {
           sendError(
@@ -616,20 +637,50 @@ export function createF09RebacTenantRouter(
           return;
         }
 
-        writeSseEvents(res, [
-          {
-            event: 'rebac.policy.snapshot',
-            data: buildPolicyEvent('policy.snapshot', policy),
-          },
-          {
-            event: 'rebac.stream.complete',
-            data: {
-              policy_id: policy.id,
-              tenant_id: policy.tenant_id,
-              version: policy.version,
+        const cursor = req.header('last-event-id');
+        const prefix = policy.id + ':';
+        const latest = policy.version * 2;
+        const offset = cursor?.startsWith(prefix)
+          ? Number(cursor.slice(prefix.length))
+          : 0;
+        if (
+          cursor &&
+          (!cursor.startsWith(prefix) ||
+            !Number.isSafeInteger(offset) ||
+            offset < 1 ||
+            offset > latest)
+        ) {
+          sendError(
+            res,
+            400,
+            'INVALID_CURSOR',
+            'Cursor does not belong to this policy version.'
+          );
+          return;
+        }
+        if (offset === latest) {
+          res.status(204).end();
+          return;
+        }
+        writeSseEvents(
+          res,
+          [
+            {
+              id: prefix + String(latest - 1),
+              event: 'rebac.policy.snapshot',
+              data: buildPolicyEvent('policy.snapshot', policy),
             },
-          },
-        ]);
+            {
+              id: prefix + String(latest),
+              event: 'rebac.stream.complete',
+              data: {
+                policy_id: policy.id,
+                tenant_id: policy.tenant_id,
+                version: policy.version,
+              },
+            },
+          ].slice(offset === latest - 1 ? 1 : 0)
+        );
       } catch {
         resilience.recordFailure(principal.tenantId);
         sendError(

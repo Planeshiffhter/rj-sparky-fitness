@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import {
   type Batch2TabId,
@@ -13,14 +14,18 @@ const TABS: ReadonlyArray<{ id: Batch2TabId; code: string; label: string }> = [
 ];
 
 export const Batch2ProdWorkbenchPage: React.FC = () => {
+  const { t } = useTranslation();
   const wb = useBatch2ProdWorkbench();
   const [habitName, setHabitName] = useState('');
   const [deviceId, setDeviceId] = useState('ios-device-01');
   const [workoutTitle, setWorkoutTitle] = useState('');
   const [vaultLabel, setVaultLabel] = useState('');
   const [secretPayload, setSecretPayload] = useState('');
-  const [objectId, setObjectId] = useState('plan-001');
-  const [subjectId, setSubjectId] = useState('coach-001');
+  const [objectId, setObjectId] = useState('');
+  const [objectType, setObjectType] = useState('workout_plan');
+  const [relation, setRelation] = useState('read');
+  const [effect, setEffect] = useState<'allow' | 'deny'>('allow');
+  const [subjectId, setSubjectId] = useState('');
   const [promptText, setPromptText] = useState('');
 
   const healthLabel = wb.health
@@ -329,13 +334,63 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
               if (!objectId.trim() || !subjectId.trim()) return;
               void wb.addRebacPolicy(
                 objectId.trim(),
-                'viewer',
-                subjectId.trim()
+                relation,
+                subjectId.trim(),
+                objectType,
+                effect
               );
             }}
             className="flex flex-wrap gap-2"
           >
+            <select
+              aria-label={t('workbench.feature9.resource', 'Resource type')}
+              value={objectType}
+              onChange={(e) => {
+                setObjectType(e.target.value);
+                setObjectId('');
+              }}
+            >
+              <option value="workout_plan">
+                {t('workbench.feature9.workout', 'Workout plan')}
+              </option>
+              <option value="fitness_feature">
+                {t('workbench.feature9.feature', 'Feature')}
+              </option>
+            </select>
+            <select
+              aria-label={t('workbench.feature9.relation', 'Permission')}
+              value={relation}
+              onChange={(e) => setRelation(e.target.value)}
+            >
+              <option value="read">
+                {t('workbench.feature9.read', 'Read')}
+              </option>
+              <option value="write">
+                {t('workbench.feature9.write', 'Write')}
+              </option>
+            </select>
+            <select
+              aria-label={t('workbench.feature9.effect', 'Effect')}
+              value={effect}
+              onChange={(e) =>
+                setEffect(e.target.value === 'deny' ? 'deny' : 'allow')
+              }
+            >
+              <option value="allow">
+                {t('workbench.feature9.allow', 'Allow')}
+              </option>
+              <option value="deny">
+                {t('workbench.feature9.deny', 'Deny')}
+              </option>
+            </select>
             <input
+              required
+              maxLength={128}
+              placeholder={
+                objectType === 'fitness_feature'
+                  ? 'f05, f49, f61, f64'
+                  : undefined
+              }
               aria-label="Object ID"
               value={objectId}
               onChange={(e) => setObjectId(e.target.value)}
@@ -375,11 +430,20 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => void wb.revokeRebacPolicy(row)}
                       className="rounded border px-2 py-1 text-xs"
+                      onClick={() => void wb.checkAccess(row)}
                     >
-                      Revoke
+                      {t('workbench.feature9.check', 'Check access')}
                     </button>
+                    {row.status === 'active' && (
+                      <button
+                        type="button"
+                        onClick={() => void wb.revokeRebacPolicy(row)}
+                        className="rounded border px-2 py-1 text-xs"
+                      >
+                        Revoke
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void wb.removeRebacPolicy(row.id)}

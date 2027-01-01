@@ -319,16 +319,31 @@ export class F09RebacTenantRepository {
   ): Promise<RebacPermissionCheckResult> {
     return this.withClient(tenantId, async (client) => {
       const res = await client.query(
-        `SELECT ${POLICY_SELECT_COLUMNS}
-         FROM public.r14_f09_rebac_policies
-         WHERE tenant_id = $1
-           AND object_type = $2
-           AND object_id = $3
-           AND relation = $4
-           AND subject_id = $5
-           AND subject_type = 'user' AND created_by = tenant_id
-           AND status = 'active'
-           AND deleted_at IS NULL
+        `WITH RECURSIVE memberships(group_id) AS (
+           SELECT g.object_id FROM public.r14_f09_rebac_policies g
+           WHERE g.tenant_id=$1 AND g.created_by=g.tenant_id AND g.object_type='group'
+             AND g.subject_type='user' AND g.subject_id=$5 AND g.relation='member'
+             AND g.effect='allow' AND g.caveat='{}'::jsonb AND g.status='active' AND g.deleted_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM public.r14_f09_rebac_policies d WHERE d.tenant_id=g.tenant_id
+               AND d.object_type='group' AND d.object_id=g.object_id AND d.relation='member'
+               AND d.subject_type='user' AND d.subject_id=$5 AND d.status='active' AND d.deleted_at IS NULL AND d.effect='deny')
+           UNION
+           SELECT g.object_id FROM public.r14_f09_rebac_policies g JOIN memberships m ON m.group_id=g.subject_id
+           WHERE g.tenant_id=$1 AND g.created_by=g.tenant_id AND g.object_type='group' AND g.relation='member'
+             AND g.subject_type='group' AND g.effect='allow' AND g.caveat='{}'::jsonb AND g.status='active' AND g.deleted_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM public.r14_f09_rebac_policies d WHERE d.tenant_id=g.tenant_id
+               AND d.object_type='group' AND d.object_id=g.object_id AND d.relation='member'
+               AND ((d.subject_type='group' AND d.subject_id=g.subject_id) OR (d.subject_type='user' AND d.subject_id=$5))
+               AND d.status='active' AND d.deleted_at IS NULL AND d.effect='deny')
+         )
+         SELECT ${POLICY_SELECT_COLUMNS} FROM public.r14_f09_rebac_policies
+         WHERE tenant_id=$1 AND created_by=tenant_id AND object_type=$2 AND object_id=$3
+           AND ((subject_type='user' AND subject_id=$5) OR ($2 <> 'fitness_feature' AND subject_type='group' AND subject_id IN (SELECT group_id FROM memberships)))
+           AND CASE WHEN $2='fitness_feature' THEN
+             $3 IN ('f05','f49','f61','f64') AND $4 IN ('read','write') AND relation IN ('read','write') AND
+             (effect='deny' OR relation='write' OR $4='read')
+             ELSE relation=$4 END
+           AND status='active' AND deleted_at IS NULL
          ORDER BY updated_at DESC`,
         [tenantId, objectType, objectId, relation, subjectId]
       );

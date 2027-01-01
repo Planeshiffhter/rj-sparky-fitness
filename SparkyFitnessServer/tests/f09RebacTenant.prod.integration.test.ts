@@ -1,3 +1,5 @@
+import { registerProdV2Routes } from '../routes/v2/registerProdV2Routes.js';
+import { getClient } from '../db/poolManager.js';
 import {
   databaseSuite,
   useFeatureTenants,
@@ -80,6 +82,127 @@ databaseSuite(
   'R14-F09 R22 Authzed ReBAC & Tenant Isolation production routes',
   () => {
     useFeatureTenants();
+    it('resolves nested memberships, deny precedence and immediate removal without cached decisions', async () => {
+      const { app } = buildTestApp();
+      const auth = 'Bearer ' + issueBearer(TENANT_A);
+      const url = '/api/v2/rebac-isolation';
+      const create = (body: Record<string, string>) =>
+        request(app)
+          .post(url + '/policies')
+          .set('Authorization', auth)
+          .send(body)
+          .expect(201);
+      const tuple = {
+        object_type: 'workout_plan',
+        object_id: 'plan',
+        relation: 'read',
+      };
+      const check = () =>
+        request(app)
+          .post(url + '/check')
+          .set('Authorization', auth)
+          .send({ ...tuple, subject_id: TENANT_A })
+          .expect(200);
+      const edge = await create({
+        object_type: 'group',
+        object_id: 'team',
+        relation: 'member',
+        subject_id: TENANT_A,
+      });
+      await create({
+        object_type: 'group',
+        object_id: 'club',
+        relation: 'member',
+        subject_type: 'group',
+        subject_id: 'team',
+      });
+      await create({ ...tuple, subject_type: 'group', subject_id: 'club' });
+      expect((await check()).body.allowed).toBe(true);
+      const block = await create({
+        ...tuple,
+        subject_id: TENANT_A,
+        effect: 'deny',
+      });
+      expect((await check()).body.allowed).toBe(false);
+      await request(app)
+        .delete(url + '/policies/' + block.body.policy.id)
+        .set('Authorization', auth)
+        .expect(200);
+      expect((await check()).body.allowed).toBe(true);
+      await request(app)
+        .patch(url + '/policies/' + edge.body.policy.id)
+        .set('Authorization', auth)
+        .send({ expected_version: 1, status: 'inactive' })
+        .expect(200);
+      expect((await check()).body.allowed).toBe(false);
+    });
+    it('checks the mounted alias and revokes delegated access in the app role', async () => {
+      const app = express();
+      app.use(express.json());
+      app.use((req, _res, next) => {
+        req.authenticatedUserId = TENANT_A;
+        req.activeUserId = TENANT_A;
+        req.user = { role: 'admin' };
+        next();
+      });
+      await registerProdV2Routes(app);
+      const url =
+        '/api/v2/rj_sparky_fitness/r22-authzed-rebac-tenant-isolation';
+      const tuple = {
+        object_type: 'fitness_feature',
+        object_id: 'f05',
+        subject_id: TENANT_B,
+        relation: 'write',
+      };
+      const grant = await request(app)
+        .post(url + '/policies')
+        .send(tuple)
+        .expect(201);
+      const id = String(grant.body.policy.id);
+      const db = await getClient(TENANT_A, TENANT_B);
+      const granted = async () =>
+        (
+          await db.query(
+            "SELECT public.r14_has_delegation($1,'f05',true) AS allowed",
+            [TENANT_A]
+          )
+        ).rows[0].allowed;
+      try {
+        expect(await granted()).toBe(true);
+        expect(
+          (
+            await request(app)
+              .post(url + '/check')
+              .send({ ...tuple, relation: 'read' })
+          ).body.allowed
+        ).toBe(true);
+        const stream = url + '/policies/' + id + '/stream';
+        const resumed = await request(app)
+          .get(stream)
+          .set('Last-Event-ID', id + ':1')
+          .expect(200);
+        expect(resumed.text).not.toContain('policy.snapshot');
+        expect(resumed.text).toContain('id: ' + id + ':2');
+        await request(app)
+          .get(stream)
+          .set('Last-Event-ID', id + ':2')
+          .expect(204);
+        await request(app)
+          .patch(url + '/policies/' + id)
+          .send({ status: 'inactive', expected_version: 1 })
+          .expect(200);
+        expect(await granted()).toBe(false);
+        expect(
+          (
+            await request(app)
+              .post(url + '/check')
+              .send(tuple)
+          ).body.allowed
+        ).toBe(false);
+      } finally {
+        db.release();
+      }
+    });
     it('returns one creation, a matching concurrent replay and a conflict on a changed request', async () => {
       const { app } = buildTestApp();
       const data = {
