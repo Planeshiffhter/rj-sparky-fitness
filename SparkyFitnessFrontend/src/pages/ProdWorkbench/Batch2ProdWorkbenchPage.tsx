@@ -1,3 +1,4 @@
+import { useInstalledTabs } from '@/hooks/Prod/useInstalledTabs';
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import {
@@ -14,8 +15,9 @@ const TABS: ReadonlyArray<{ id: Batch2TabId; code: string; label: string }> = [
 ];
 
 export const Batch2ProdWorkbenchPage: React.FC = () => {
+  const tabs = useInstalledTabs(TABS);
   const { t } = useTranslation();
-  const wb = useBatch2ProdWorkbench();
+  const wb = useBatch2ProdWorkbench(tabs[0]?.id);
   const [habitName, setHabitName] = useState('');
   const [deviceId, setDeviceId] = useState('ios-device-01');
   const [workoutTitle, setWorkoutTitle] = useState('');
@@ -70,7 +72,7 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
         aria-label="Batch 2 Features"
         className="flex flex-wrap gap-2"
       >
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <button
             key={tab.id}
             role="tab"

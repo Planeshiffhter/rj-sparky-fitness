@@ -48,8 +48,8 @@ function formatErr(err: unknown): string {
   return err instanceof Error ? err.message : 'Unexpected error occurred.';
 }
 
-export function useBatch2ProdWorkbench() {
-  const [activeTab, setActiveTab] = useState<Batch2TabId>('f06');
+export function useBatch2ProdWorkbench(initialTab: Batch2TabId = 'f06') {
+  const [activeTab, setActiveTab] = useState<Batch2TabId>(initialTab);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);

@@ -732,3 +732,6 @@ export function createF09RebacTenantRouter(
 }
 
 export default createF09RebacTenantRouter();
+
+// This feature can render independently on a partially installed workbench.
+export const standaloneWorkbench = true;

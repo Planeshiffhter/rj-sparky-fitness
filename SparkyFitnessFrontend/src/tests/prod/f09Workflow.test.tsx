@@ -1,3 +1,4 @@
+import { WorkbenchFeatures } from '@/hooks/Prod/useInstalledTabs';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Batch2ProdWorkbenchPage } from '@/pages/ProdWorkbench/Batch2ProdWorkbenchPage';
 const originalFetch = globalThis.fetch;
@@ -52,4 +53,23 @@ it('Policy workflow sends the registered API contract', async () => {
     status: 'inactive',
     expected_version: 1,
   });
+});
+
+it('loads only its installed tab on a partial deployment', async () => {
+  const requests = jest
+    .fn()
+    .mockResolvedValueOnce(response({ status: 'ok' }))
+    .mockResolvedValueOnce(response({ items: [] }));
+  globalThis.fetch = requests as typeof fetch;
+  render(
+    <WorkbenchFeatures.Provider value={['f09']}>
+      <Batch2ProdWorkbenchPage />
+    </WorkbenchFeatures.Provider>
+  );
+  await waitFor(() => expect(requests).toHaveBeenCalledTimes(2));
+  expect(screen.getAllByRole('tab')).toHaveLength(1);
+  expect(
+    screen.getByRole('tab', { name: /R14-F09/i }).getAttribute('aria-selected')
+  ).toBe('true');
+  expect(requests.mock.calls[0][0]).toBe('/api/v2/rebac-isolation/healthz');
 });

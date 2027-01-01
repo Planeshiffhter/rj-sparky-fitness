@@ -1,3 +1,4 @@
+import { WorkbenchFeatures } from '@/hooks/Prod/useInstalledTabs';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -12,17 +13,19 @@ const groups = Array.from({ length: 16 }, (_, i) => ({
   ),
 }));
 
-// Workbenches request all five resources on mount. A partial rollout must
-// never submit a form to a missing route or show a silent empty result.
+// An older service catalog must still have the entire batch. Only routes
+// declaring independent tab support may be opened on a partial rollout.
 export default function WorkbenchAccess({
   batch,
   children,
+  profileKey = '',
 }: {
   batch?: number;
   children?: ReactNode;
+  profileKey?: string;
 }) {
   const { t } = useTranslation();
-  const query = useWorkbenchCatalog();
+  const query = useWorkbenchCatalog(profileKey);
   if (query.isPending) return <p role="status">{t('workbench.loading')}</p>;
   if (query.isError)
     return (
@@ -33,13 +36,27 @@ export default function WorkbenchAccess({
         </Button>
       </div>
     );
-  const installed = new Set(query.data);
-  const available = groups.filter((group) =>
-    group.ids.every((id) => installed.has(id))
-  );
+  const installed = new Set(query.data.features);
+  const standalone = new Set(query.data.standalone);
+  const available = groups.map((group) => {
+    const present = group.ids.filter((id) => installed.has(id));
+    const tabs =
+      present.length === group.ids.length
+        ? present
+        : present.filter((id) => standalone.has(id));
+    return { ...group, tabs, count: present.length };
+  });
   if (batch !== undefined) {
-    if (available.some((group) => group.batch === batch))
-      return <>{children}</>;
+    const current = available.find((group) => group.batch === batch);
+    if (current?.tabs.length)
+      return (
+        <WorkbenchFeatures.Provider
+          key={JSON.stringify([profileKey, current.tabs])}
+          value={current.tabs}
+        >
+          {children}
+        </WorkbenchFeatures.Provider>
+      );
     return (
       <section className="space-y-4 p-6">
         <p role="status">{t('workbench.unavailable')}</p>
@@ -76,14 +93,16 @@ export default function WorkbenchAccess({
       <h1 id="workbench-title" className="text-2xl font-semibold">
         {t('workbench.title')}
       </h1>
-      {available.length === 0 && <p role="status">{t('workbench.empty')}</p>}
+      {!available.some((group) => group.tabs.length > 0) && (
+        <p role="status">{t('workbench.empty')}</p>
+      )}
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {groups.map((group) => {
-          const count = group.ids.filter((id) => installed.has(id)).length;
+        {available.map((group) => {
+          const count = group.count;
           const label = labels[group.batch - 1];
           return (
             <li className="rounded-lg border p-4" key={group.batch}>
-              {count === 5 ? (
+              {group.tabs.length > 0 ? (
                 <Link
                   className="font-semibold underline"
                   to={'/prod/batch-' + String(group.batch)}
