@@ -1,3 +1,4 @@
+import { captureWearableBody } from './core/apple/wearableBody.js';
 import path from 'path';
 import { emailLoginGuard } from './middleware/emailLoginGuard.js';
 import { passkeyLoginGuard } from './middleware/passkeyLoginGuard.js';
@@ -335,7 +336,12 @@ app.use(
 // takes a much lower cap: the routes that need the headroom (image analysis,
 // uploads, FIT import) are blocked for the demo account anyway, and a 50mb
 // parse per request is a cheap way for an anonymous visitor to burn memory.
-app.use(express.json({ limit: isDemoMode() ? '1mb' : '50mb' }));
+app.use(
+  express.json({
+    limit: isDemoMode() ? '1mb' : '50mb',
+    verify: captureWearableBody,
+  })
+);
 app.use(cookieParser());
 // --- Better Auth Mounting Logic (Moved to after migrations) ---
 let syncTrustedProviders: typeof authModule.syncTrustedProviders | undefined;

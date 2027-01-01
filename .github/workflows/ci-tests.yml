@@ -118,6 +118,9 @@ jobs:
             # Includes the jobs' own execution path (workflow + script) so a
             # change there can't break migration CI while the jobs gate out.
             migrations:
+              - 'SparkyFitnessServer/tests/f*.prod.integration.test.ts'
+              - 'SparkyFitnessServer/tests/helpers/featurePostgres.ts'
+              - 'SparkyFitnessServer/routes/v2/f[0-9]*Routes.ts'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
