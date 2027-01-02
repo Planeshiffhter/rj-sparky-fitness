@@ -299,58 +299,44 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
     }
   }, []);
 
-  const addBiometric = useCallback(
-    async (recordedDate: string, hrvMs: number) => {
+  const saveBiometric = useCallback(
+    async (
+      input: Parameters<typeof createBiometricReadiness>[0],
+      editing: BiometricReadinessRecord | null,
+      key: string
+    ) => {
       setErrorMessage(null);
       setSuccessMessage(null);
       try {
-        const created = await createBiometricReadiness(
-          {
-            recorded_date: recordedDate,
-            hrv_ms: hrvMs,
-            resting_hr_bpm: 56,
-            sleep_duration_min: 450,
-          },
-          makeIdempotencyKey('f04')
-        );
-        setBiometricRecords((prev) => [created, ...prev]);
-        setSuccessMessage(
-          `Recorded biometric readiness (${String(created.readiness_score)}).`
-        );
-      } catch (err) {
-        setErrorMessage(formatErrorMessage(err));
+        if (editing)
+          await updateBiometricReadiness(editing.id, {
+            expected_version: editing.version,
+            hrv_ms: input.hrv_ms,
+            resting_hr_bpm: input.resting_hr_bpm,
+            sleep_hours: input.sleep_hours,
+          });
+        else await createBiometricReadiness(input, key);
+        // A correction can change later scores as well.
+        refresh();
+        return true;
+      } catch (error) {
+        setErrorMessage(formatErrorMessage(error));
+        return false;
       }
     },
-    []
+    [refresh]
   );
-
-  const bumpBiometricHrv = useCallback(
-    async (rec: BiometricReadinessRecord) => {
+  const removeBiometric = useCallback(
+    async (id: string) => {
       try {
-        const updated = await updateBiometricReadiness(rec.id, {
-          hrv_ms: rec.hrv_ms + 5,
-          expected_version: rec.version,
-        });
-        setBiometricRecords((prev) =>
-          prev.map((item) => (item.id === updated.id ? updated : item))
-        );
-        setSuccessMessage('Updated biometric readiness entry.');
-      } catch (err) {
-        setErrorMessage(formatErrorMessage(err));
+        await deleteBiometricReadiness(id);
+        refresh();
+      } catch (error) {
+        setErrorMessage(formatErrorMessage(error));
       }
     },
-    []
+    [refresh]
   );
-
-  const removeBiometric = useCallback(async (id: string) => {
-    try {
-      await deleteBiometricReadiness(id);
-      setBiometricRecords((prev) => prev.filter((item) => item.id !== id));
-      setSuccessMessage('Deleted biometric record.');
-    } catch (err) {
-      setErrorMessage(formatErrorMessage(err));
-    }
-  }, []);
 
   const addPortal = useCallback(
     async (
@@ -454,8 +440,7 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
 
     disconnectDevice,
     removeWearableJob,
-    addBiometric,
-    bumpBiometricHrv,
+    saveBiometric,
     removeBiometric,
     addPortal,
     changePortalStatus,
@@ -464,3 +449,4 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
     readPortalWeek,
   };
 }
+export { loadSleepSample } from '@/api/Prod/batch1ProdApi';

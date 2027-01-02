@@ -46,8 +46,11 @@ export interface BiometricReadinessRecord {
   recorded_date: string;
   hrv_ms: number;
   resting_hr_bpm: number;
-  sleep_duration_min: number;
-  readiness_score: number;
+  device_id: string;
+  sleep_hours: number;
+  readiness_score: number | null;
+  missing_reason: 'baseline' | 'recent' | null;
+  readiness_band: string;
   version: number;
 }
 
@@ -398,10 +401,20 @@ export async function getBiometricReadinessHealth(): Promise<ProdHealthResponse>
   });
 }
 
+export function loadSleepSample(query: {
+  day: string;
+  device_id: string;
+  zone: string;
+  provider: string;
+}) {
+  return requestJson<{ sleep_hours: number; observed_at: string }>(
+    F04_BASE + '/sleep-sample?' + new URLSearchParams(query).toString()
+  );
+}
 export async function listBiometricReadiness(): Promise<
   BiometricReadinessRecord[]
 > {
-  const data = await requestJson<unknown>(`${F04_BASE}/records`, {
+  const data = await requestJson<unknown>(`${F04_BASE}/scores`, {
     method: 'GET',
   });
   return extractItems<BiometricReadinessRecord>(data);
@@ -412,12 +425,13 @@ export async function createBiometricReadiness(
     recorded_date: string;
     hrv_ms: number;
     resting_hr_bpm: number;
-    sleep_duration_min: number;
+    sleep_hours: number;
+    device_id: string;
   },
   idempotencyKey: string
 ): Promise<BiometricReadinessRecord> {
   const data = await requestJson<unknown>(
-    `${F04_BASE}/records`,
+    `${F04_BASE}/scores`,
     { method: 'POST', body: JSON.stringify(input) },
     idempotencyKey
   );
@@ -428,12 +442,13 @@ export async function updateBiometricReadiness(
   id: string,
   input: {
     hrv_ms?: number;
-    sleep_duration_min?: number;
+    sleep_hours?: number;
+    resting_hr_bpm?: number;
     expected_version: number;
   }
 ): Promise<BiometricReadinessRecord> {
   const data = await requestJson<unknown>(
-    `${F04_BASE}/records/${encodeURIComponent(id)}`,
+    `${F04_BASE}/scores/${encodeURIComponent(id)}`,
     {
       method: 'PATCH',
       body: JSON.stringify(input),
@@ -443,7 +458,7 @@ export async function updateBiometricReadiness(
 }
 
 export async function deleteBiometricReadiness(id: string): Promise<void> {
-  await requestJson<void>(`${F04_BASE}/records/${encodeURIComponent(id)}`, {
+  await requestJson<void>(`${F04_BASE}/scores/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
 }
