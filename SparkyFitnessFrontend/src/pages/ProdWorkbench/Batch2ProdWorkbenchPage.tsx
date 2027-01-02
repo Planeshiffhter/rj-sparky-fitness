@@ -28,6 +28,8 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
   const [relation, setRelation] = useState('read');
   const [effect, setEffect] = useState<'allow' | 'deny'>('allow');
   const [subjectId, setSubjectId] = useState('');
+  const [budget, setBudget] = useState('2000');
+  const [routing, setRouting] = useState(false);
   const [promptText, setPromptText] = useState('');
 
   const healthLabel = wb.health
@@ -466,28 +468,52 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!promptText.trim()) return;
+              if (!promptText.trim() || routing) return;
+              setRouting(true);
               void wb
-                .addAiTrace('nutrition_summary', promptText.trim())
+                .addAiTrace('nutrition', promptText.trim(), Number(budget))
                 .then((ok) => {
                   if (ok) setPromptText('');
-                });
+                })
+                .finally(() => setRouting(false));
             }}
             className="flex flex-wrap gap-2"
           >
             <input
               aria-label="AI prompt"
-              placeholder="Enter prompt (PII auto-redacted)"
+              maxLength={16000}
+              required
+              placeholder="Enter a nutrition question"
               value={promptText}
               onChange={(e) => setPromptText(e.target.value)}
               className="rounded border px-3 py-1.5 text-sm"
             />
-            <button
-              type="submit"
-              className="rounded border px-4 py-1.5 text-sm font-medium"
-            >
-              Route AI Request
-            </button>
+            <label>
+              {t('workbench.feature10.budget', 'Maximum cost in microdollars')}
+              <input
+                type="number"
+                required
+                min="50"
+                max="1000000"
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+              />
+            </label>
+            <p>
+              {t(
+                'workbench.feature10.notice',
+                'Only send information you can share with the configured AI provider. Omit personal details.'
+              )}
+            </p>
+            {routing ? (
+              <span role="status">
+                {t('workbench.feature10.routing', 'Routing request…')}
+              </span>
+            ) : (
+              <button type="submit" className="rounded border px-4 py-1.5">
+                {t('workbench.feature10.route', 'Route AI Request')}
+              </button>
+            )}
           </form>
           {wb.aiTraces.length === 0 ? (
             <p className="text-sm text-muted-foreground">
@@ -502,16 +528,31 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
                 >
                   <span>
                     <strong>{row.selected_model}</strong> — redactions:{' '}
-                    {String(row.dlp_redactions_count)} ({row.status})
+                    {String(row.pii_redaction_count)} ({row.status})
+                    {row.answer && <span className="block">{row.answer}</span>}
+                    {row.metadata_json?.cost_microusd !== undefined && (
+                      <span className="block">
+                        {t('workbench.feature10.cost', 'Cost in microdollars')}{' '}
+                        {row.metadata_json.cost_microusd}
+                      </span>
+                    )}
                   </span>
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void wb.markAiTraceFallback(row)}
-                      className="rounded border px-2 py-1 text-xs"
-                    >
-                      Mark Fallback
-                    </button>
+                    {row.metadata_json?.reviewed ? (
+                      <span>
+                        {t('workbench.feature10.reviewed', 'Reviewed')}
+                      </span>
+                    ) : (
+                      row.status !== 'routing' && (
+                        <button
+                          type="button"
+                          onClick={() => void wb.reviewAiTrace(row)}
+                          className="rounded border px-2 py-1 text-xs"
+                        >
+                          {t('workbench.feature10.review', 'Mark reviewed')}
+                        </button>
+                      )
+                    )}{' '}
                     <button
                       type="button"
                       onClick={() => void wb.removeAiTrace(row.id)}

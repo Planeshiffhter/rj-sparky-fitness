@@ -45,7 +45,9 @@ export interface AiRoutingTraceRecord {
   id: string;
   task_type: string;
   selected_model: string;
-  dlp_redactions_count: number;
+  pii_redaction_count: number;
+  answer?: string;
+  metadata_json: { reviewed?: boolean; cost_microusd?: number };
   status: string;
   version: number;
 }
@@ -339,7 +341,12 @@ export const listAiRoutingTraces = async () =>
     await requestJson<unknown>(`${F10_BASE}/traces`)
   );
 export const createAiRoutingTrace = async (
-  input: { task_type: string; prompt_text: string; latency_budget_ms: number },
+  input: {
+    task_type: string;
+    prompt: string;
+    latency_budget_ms: number;
+    max_cost_microusd: number;
+  },
   key: string
 ) =>
   extractItem<AiRoutingTraceRecord>(
@@ -351,7 +358,7 @@ export const createAiRoutingTrace = async (
   );
 export const updateAiRoutingTrace = async (
   id: string,
-  input: { status: string; expected_version: number }
+  input: { reviewed: true; expected_version: number }
 ) =>
   extractItem<AiRoutingTraceRecord>(
     await requestJson<unknown>(`${F10_BASE}/traces/${encodeURIComponent(id)}`, {
