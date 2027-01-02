@@ -14,6 +14,8 @@ import {
   type WorkoutPlanRecord,
   createBiometricReadiness,
   createCoachPortal,
+  sharePortalWeek,
+  readPortalWeek,
   createNutritionLog,
   createWorkoutPlan,
   deleteBiometricReadiness,
@@ -351,12 +353,22 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
   }, []);
 
   const addPortal = useCallback(
-    async (portalName: string, clientUserId: string) => {
+    async (
+      portalName: string,
+      clientEmail: string,
+      notes: string,
+      scopes: string[]
+    ) => {
       setErrorMessage(null);
       setSuccessMessage(null);
       try {
         const created = await createCoachPortal(
-          { portal_name: portalName, client_user_id: clientUserId },
+          {
+            portal_name: portalName,
+            client_email: clientEmail,
+            coach_notes: notes,
+            scopes,
+          },
           makeIdempotencyKey('f05')
         );
         setCoachPortals((prev) => [created, ...prev]);
@@ -370,21 +382,41 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
     []
   );
 
-  const togglePortalArchive = useCallback(async (portal: CoachPortalRecord) => {
-    try {
-      const updated = await updateCoachPortal(portal.id, {
-        status: portal.status === 'active' ? 'archived' : 'active',
-        expected_version: portal.version,
-      });
-      setCoachPortals((prev) =>
-        prev.map((item) => (item.id === updated.id ? updated : item))
-      );
-      setSuccessMessage(`Updated portal "${updated.portal_name}".`);
-    } catch (err) {
-      setErrorMessage(formatErrorMessage(err));
-    }
-  }, []);
+  const changePortalStatus = useCallback(
+    async (
+      portal: CoachPortalRecord,
+      status: 'active' | 'paused' | 'revoked'
+    ) => {
+      try {
+        const updated = await updateCoachPortal(portal.id, {
+          status,
+          expected_version: portal.version,
+        });
+        setCoachPortals((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+        setSuccessMessage(`Updated portal "${updated.portal_name}".`);
+      } catch (err) {
+        setErrorMessage(formatErrorMessage(err));
+      }
+    },
+    []
+  );
 
+  const shareWeek = useCallback(
+    async (portal: CoachPortalRecord, scope: string | null) => {
+      try {
+        setErrorMessage(null);
+        const updated = await sharePortalWeek(portal, scope);
+        setCoachPortals((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+      } catch (error) {
+        setErrorMessage(formatErrorMessage(error));
+      }
+    },
+    []
+  );
   const removePortal = useCallback(async (id: string) => {
     try {
       await deleteCoachPortal(id);
@@ -426,7 +458,9 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
     bumpBiometricHrv,
     removeBiometric,
     addPortal,
-    togglePortalArchive,
+    changePortalStatus,
     removePortal,
+    shareWeek,
+    readPortalWeek,
   };
 }

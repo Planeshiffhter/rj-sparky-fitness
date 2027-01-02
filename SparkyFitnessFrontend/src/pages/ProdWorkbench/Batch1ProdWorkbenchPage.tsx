@@ -52,8 +52,10 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
     bumpBiometricHrv,
     removeBiometric,
     addPortal,
-    togglePortalArchive,
+    changePortalStatus,
     removePortal,
+    shareWeek,
+    readPortalWeek,
   } = useBatch1ProdWorkbench(tabs[0]?.id);
 
   const [foodName, setFoodName] = useState<string>('');
@@ -194,11 +196,41 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
   );
   const [recordedDate, setRecordedDate] = useState<string>('2026-12-19');
   const [hrvMs, setHrvMs] = useState<string>('68');
+  const [report, setReport] = useState<{
+    id: string;
+    version: number;
+    message: string;
+  } | null>(null);
+  const viewWeek = async (id: string, scope: string, version: number) => {
+    setReport(null);
+    try {
+      const result = await readPortalWeek(id, scope);
+      if (result.report.version !== version || result.report.scope !== scope)
+        throw Error('Stale report');
+      setReport({
+        id,
+        version,
+        message: t(
+          'workbench.feature5.entries',
+          '{{count}} entries in the week ending {{day}}',
+          { count: result.report.entries, day: result.report.as_of }
+        ),
+      });
+    } catch {
+      setReport({
+        id,
+        version,
+        message: t(
+          'workbench.feature5.unavailable',
+          'Report unavailable. Refresh the portal.'
+        ),
+      });
+    }
+  };
   const [portalName, setPortalName] = useState<string>('');
-  const [clientUserId, setClientUserId] = useState<string>(
-    '00000000-0000-4000-8000-000000000002'
-  );
-
+  const [clientEmail, setClientEmail] = useState('');
+  const [notes, setNotes] = useState('');
+  const [scopes, setScopes] = useState<string[]>(['workouts:read']);
   const healthLabel = health
     ? health.degraded || health.status === 'degraded'
       ? 'Degraded'
@@ -847,28 +879,77 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
             onSubmit={(e) => {
               e.preventDefault();
               if (!portalName.trim()) return;
-              void addPortal(portalName.trim(), clientUserId.trim()).then(
-                (ok) => {
-                  if (ok) setPortalName('');
+              void addPortal(
+                portalName.trim(),
+                clientEmail.trim(),
+                notes.trim(),
+                scopes
+              ).then((ok) => {
+                if (ok) {
+                  setPortalName('');
+                  setClientEmail('');
+                  setNotes('');
+                  setScopes(['workouts:read']);
                 }
-              );
+              });
             }}
             className="flex flex-wrap gap-2"
           >
             <input
               aria-label="Portal name"
+              required
+              minLength={2}
+              maxLength={120}
               placeholder="Portal name"
               value={portalName}
               onChange={(e) => setPortalName(e.target.value)}
               className="rounded border px-3 py-1.5 text-sm"
             />
             <input
-              aria-label="Client user ID"
-              placeholder="Client UUID"
-              value={clientUserId}
-              onChange={(e) => setClientUserId(e.target.value)}
+              type="email"
+              aria-label={t('workbench.feature5.email', 'Client email')}
+              placeholder={t('workbench.feature5.email', 'Client email')}
+              required
+              value={clientEmail}
+              onChange={(e) => setClientEmail(e.target.value)}
               className="rounded border px-3 py-1.5 text-sm"
             />
+            <textarea
+              aria-label={t('workbench.feature5.notes', 'Coach notes')}
+              placeholder={t('workbench.feature5.notes', 'Coach notes')}
+              required
+              maxLength={4000}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
+            <fieldset className="flex flex-wrap gap-3">
+              <legend>
+                {t('workbench.feature5.allow', 'Allow read access')}
+              </legend>
+              {[
+                'workouts:read',
+                'nutrition:read',
+                'sleep:read',
+                'checkins:read',
+              ].map((scope) => (
+                <label key={scope}>
+                  <input
+                    type="checkbox"
+                    checked={scopes.includes(scope)}
+                    required={scopes.length === 0}
+                    onChange={(e) =>
+                      setScopes(
+                        e.target.checked
+                          ? [...scopes, scope]
+                          : scopes.filter((s) => s !== scope)
+                      )
+                    }
+                  />
+                  {scope}
+                </label>
+              ))}
+            </fieldset>
             <button
               type="submit"
               className="rounded border px-4 py-1.5 text-sm font-medium"
@@ -890,23 +971,116 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
                 >
                   <span>
                     <strong>{portal.portal_name}</strong> ({portal.status}, v
-                    {String(portal.version)})
+                    {String(portal.version)}) {portal.scopes.join(', ')}
                   </span>
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void togglePortalArchive(portal)}
-                      className="rounded border px-2 py-1 text-xs"
-                    >
-                      Toggle Archive
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void removePortal(portal.id)}
-                      className="rounded border px-2 py-1 text-xs"
-                    >
-                      Delete
-                    </button>
+                    {portal.can_share && portal.status === 'active' && (
+                      <div>
+                        <p>
+                          {t(
+                            'workbench.feature5.week',
+                            'Share one seven-day entry count with coach {{coach}}. This replaces the previous report.',
+                            { coach: portal.coach_actor_id }
+                          )}
+                        </p>
+                        {portal.scopes.map((scope) => (
+                          <button
+                            key={scope}
+                            type="button"
+                            className="rounded border p-2"
+                            onClick={() => {
+                              setReport(null);
+                              void shareWeek(portal, scope);
+                            }}
+                          >
+                            {t(
+                              'workbench.feature5.share',
+                              'Share {{scope}} count',
+                              { scope }
+                            )}
+                          </button>
+                        ))}
+                        {portal.shared_scope && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReport(null);
+                              void shareWeek(portal, null);
+                            }}
+                          >
+                            {t('workbench.feature5.withdraw', 'Stop sharing')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {portal.status === 'active' && portal.shared_scope && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void viewWeek(
+                              portal.id,
+                              portal.shared_scope!,
+                              portal.version
+                            )
+                          }
+                        >
+                          {t(
+                            'workbench.feature5.view',
+                            'View {{scope}} report',
+                            { scope: portal.shared_scope }
+                          )}
+                        </button>
+                        {report?.id === portal.id &&
+                          report.version === portal.version && (
+                            <p role="status">{report.message}</p>
+                          )}
+                      </div>
+                    )}
+                    {!portal.can_share && portal.status !== 'revoked' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void changePortalStatus(
+                              portal,
+                              portal.status === 'active' ? 'paused' : 'active'
+                            )
+                          }
+                          className="rounded border px-2 py-1 text-xs"
+                        >
+                          {portal.status === 'active'
+                            ? t('workbench.feature5.pause', 'Pause')
+                            : t('workbench.feature5.resume', 'Resume')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                t(
+                                  'workbench.feature5.confirm',
+                                  'Permanently revoke this portal?'
+                                )
+                              )
+                            )
+                              void changePortalStatus(portal, 'revoked');
+                          }}
+                          className="rounded border px-2 py-1 text-xs"
+                        >
+                          {t('workbench.feature5.revoke', 'Revoke')}
+                        </button>
+                      </>
+                    )}
+                    {!portal.can_share && (
+                      <button
+                        type="button"
+                        onClick={() => void removePortal(portal.id)}
+                        className="rounded border px-2 py-1 text-xs"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}
