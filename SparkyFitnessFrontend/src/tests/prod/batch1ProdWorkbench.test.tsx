@@ -40,7 +40,7 @@ describe('Batch 1 Production API & Interactive Workbench (R14-F01..R14-F05)', ()
           {
             item: {
               id: 'log-1',
-              food_name: 'Greek Yogurt',
+              meal_name: 'Greek Yogurt',
               calories: 180,
               protein_g: 18,
               carbs_g: 10,
@@ -55,7 +55,7 @@ describe('Batch 1 Production API & Interactive Workbench (R14-F01..R14-F05)', ()
         mockFetchResponse({
           item: {
             id: 'log-1',
-            food_name: 'Greek Yogurt',
+            meal_name: 'Greek Yogurt',
             calories: 230,
             protein_g: 18,
             carbs_g: 10,
@@ -76,7 +76,7 @@ describe('Batch 1 Production API & Interactive Workbench (R14-F01..R14-F05)', ()
 
     const created = await createNutritionLog(
       {
-        food_name: 'Greek Yogurt',
+        meal_name: 'Greek Yogurt',
         calories: 180,
         protein_g: 18,
         carbs_g: 10,
@@ -140,7 +140,7 @@ describe('Batch 1 Production API & Interactive Workbench (R14-F01..R14-F05)', ()
           {
             item: {
               id: 'log-101',
-              food_name: 'Oatmeal Bowl',
+              meal_name: 'Oatmeal Bowl',
               calories: 420,
               protein_g: 30,
               carbs_g: 40,
@@ -178,6 +178,14 @@ describe('Batch 1 Production API & Interactive Workbench (R14-F01..R14-F05)', ()
     fireEvent.change(screen.getByLabelText('Food name'), {
       target: { value: 'Oatmeal Bowl' },
     });
+    for (const [label, value] of [
+      ['Calories', '420'],
+      ['Protein (g)', '30'],
+      ['Carbohydrate (g)', '40'],
+      ['Fat (g)', '12'],
+    ] as const) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Add Nutrition Log' }));
 
     await waitFor(() => {

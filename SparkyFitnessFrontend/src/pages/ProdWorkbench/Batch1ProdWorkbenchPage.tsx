@@ -1,3 +1,5 @@
+import { useInstalledTabs } from '@/hooks/Prod/useInstalledTabs';
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import {
   type FeatureTabId,
@@ -17,6 +19,8 @@ const FEATURE_TABS: ReadonlyArray<{
 ];
 
 export const Batch1ProdWorkbenchPage: React.FC = () => {
+  const tabs = useInstalledTabs(FEATURE_TABS);
+  const { t } = useTranslation();
   const {
     activeTab,
     loading,
@@ -28,6 +32,8 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
     wearableJobs,
     biometricRecords,
     coachPortals,
+    lookupMealBarcode,
+    estimateMealPhoto,
     selectTab,
     refresh,
     addNutrition,
@@ -45,10 +51,69 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
     addPortal,
     togglePortalArchive,
     removePortal,
-  } = useBatch1ProdWorkbench();
+  } = useBatch1ProdWorkbench(tabs[0]?.id);
 
   const [foodName, setFoodName] = useState<string>('');
-  const [calories, setCalories] = useState<string>('420');
+  const [calories, setCalories] = useState('');
+  const [protein, setProtein] = useState('');
+  const [fat, setFat] = useState('');
+  const [carbs, setCarbs] = useState('');
+  const [barcode, setBarcode] = useState('');
+  const [meal, setMeal] = useState('breakfast');
+  const [day, setDay] = useState('');
+  const [missing, setMissing] = useState(false);
+  const latest = React.useRef(0);
+  const [photoStatus, setPhotoStatus] = useState('');
+  const estimate = async (file: File) => {
+    const request = ++latest.current;
+    setMissing(false);
+    setPhotoStatus(t('workbench.feature1.analyzing', 'Estimating meal…'));
+    try {
+      const result = await estimateMealPhoto(file);
+      if (request !== latest.current) return;
+      const { totals } = result;
+      setFoodName(result.meal_summary.slice(0, 255));
+      setBarcode('');
+      setCalories(String(Number(totals.calories_kcal.toFixed(2))));
+      setProtein(String(Number(totals.protein_g.toFixed(2))));
+      setCarbs(String(Number(totals.carbs_g.toFixed(2))));
+      setFat(String(Number(totals.fat_g.toFixed(2))));
+      setPhotoStatus(
+        t('workbench.feature1.review', 'Review the estimate before saving.') +
+          ' ' +
+          result.confidence_reason
+      );
+    } catch {
+      if (request === latest.current)
+        setPhotoStatus(
+          t(
+            'workbench.feature1.failed',
+            'Could not estimate this photo. Enter your meal manually.'
+          )
+        );
+    }
+  };
+  const lookup = async () => {
+    setPhotoStatus('');
+    const request = ++latest.current;
+    setMissing(false);
+    try {
+      const food = await lookupMealBarcode(barcode);
+      if (request !== latest.current) return;
+      if (!food) {
+        setMissing(true);
+        return;
+      }
+      setFoodName(food.name);
+      const source = food.default_variant;
+      setCalories(String(source.calories));
+      setProtein(String(source.protein));
+      setCarbs(String(source.carbs));
+      setFat(String(source.fat));
+    } catch {
+      if (request === latest.current) setMissing(true);
+    }
+  };
   const [planName, setPlanName] = useState<string>('');
   const [planGoal, setPlanGoal] = useState<string>('hypertrophy');
   const [wearableProvider, setWearableProvider] = useState<string>('garmin');
@@ -103,7 +168,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
         aria-label="Batch 1 Features"
         className="flex flex-wrap gap-2"
       >
-        {FEATURE_TABS.map((tab) => (
+        {tabs.map((tab) => (
           <button
             key={tab.id}
             role="tab"
@@ -145,30 +210,171 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
 
       {activeTab === 'f01' && (
         <section aria-label="Nutrition Logger Panel" className="space-y-4">
+          <label className="block">
+            {t(
+              'workbench.feature1.photo',
+              'Estimate a photo with your AI provider (JPEG, PNG or WebP, up to 6 MB)'
+            )}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void estimate(file);
+              }}
+            />
+          </label>
+          {photoStatus && <p role="status">{photoStatus}</p>}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (!foodName.trim()) return;
-              void addNutrition(foodName.trim(), Number(calories) || 0).then(
-                (ok) => {
-                  if (ok) setFoodName('');
+              setPhotoStatus('');
+              ++latest.current;
+              void addNutrition(foodName.trim(), Number(calories), {
+                protein_g: Number(protein),
+                fat_g: Number(fat),
+                carbs_g: Number(carbs),
+                barcode: barcode || undefined,
+                diary: day ? { day, meal } : undefined,
+              }).then((ok) => {
+                if (ok) {
+                  setFoodName('');
+                  setBarcode('');
+                  setCalories('');
+                  setCarbs('');
+                  setFat('');
+                  setProtein('');
+                  setMissing(false);
                 }
-              );
+              });
             }}
             className="flex flex-wrap gap-2"
           >
             <input
+              aria-label={t('workbench.feature1.barcode', 'Barcode')}
+              value={barcode}
+              pattern="[0-9]{8,14}"
+              onChange={(e) => {
+                latest.current++;
+                setBarcode(e.target.value);
+                setPhotoStatus('');
+                setMissing(false);
+              }}
+            />
+            <button type="button" onClick={() => void lookup()}>
+              {t('workbench.feature1.lookup', 'Look up food')}
+            </button>
+            {missing && (
+              <p role="alert">
+                {t(
+                  'workbench.feature1.missing',
+                  'No verified barcode match. Review the code or enter a meal manually.'
+                )}
+              </p>
+            )}
+            <label>
+              {t('workbench.feature1.protein', 'Protein (g)')}
+              <input
+                type="number"
+                min="0"
+                max="1000"
+                step="0.01"
+                required
+                value={protein}
+                onChange={(e) => {
+                  latest.current++;
+                  setPhotoStatus('');
+                  setProtein(e.target.value);
+                }}
+              />
+            </label>
+            <label>
+              {t('workbench.feature1.carbs', 'Carbohydrate (g)')}
+              <input
+                type="number"
+                min="0"
+                max="2000"
+                step="0.01"
+                required
+                value={carbs}
+                onChange={(e) => {
+                  latest.current++;
+                  setPhotoStatus('');
+                  setCarbs(e.target.value);
+                }}
+              />
+            </label>
+            <label>
+              {t('workbench.feature1.fat', 'Fat (g)')}
+              <input
+                type="number"
+                min="0"
+                max="1000"
+                step="0.01"
+                required
+                value={fat}
+                onChange={(e) => {
+                  latest.current++;
+                  setPhotoStatus('');
+                  setFat(e.target.value);
+                }}
+              />
+            </label>
+            <label>
+              {t('workbench.feature1.date', 'Diary date (optional)')}
+              <input
+                type="date"
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+              />
+            </label>
+            {day && (
+              <select
+                aria-label={t('workbench.feature1.meal', 'Meal')}
+                value={meal}
+                onChange={(e) => setMeal(e.target.value)}
+              >
+                <option value="breakfast">
+                  {t('workbench.feature1.breakfast', 'Breakfast')}
+                </option>
+                <option value="lunch">
+                  {t('workbench.feature1.lunch', 'Lunch')}
+                </option>
+                <option value="dinner">
+                  {t('workbench.feature1.dinner', 'Dinner')}
+                </option>
+                <option value="snacks">
+                  {t('workbench.feature1.snacks', 'Snacks')}
+                </option>
+              </select>
+            )}
+            <input
+              required
               aria-label="Food name"
               placeholder="Food name"
               value={foodName}
-              onChange={(e) => setFoodName(e.target.value)}
+              onChange={(e) => {
+                latest.current++;
+                setPhotoStatus('');
+                setFoodName(e.target.value);
+              }}
               className="rounded border px-3 py-1.5 text-sm"
             />
             <input
               aria-label="Calories"
+              min="0"
+              max="25000"
+              step="0.01"
+              required
               type="number"
               value={calories}
-              onChange={(e) => setCalories(e.target.value)}
+              onChange={(e) => {
+                latest.current++;
+                setPhotoStatus('');
+                setCalories(e.target.value);
+              }}
               className="w-28 rounded border px-3 py-1.5 text-sm"
             />
             <button
@@ -191,7 +397,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
                   className="flex items-center justify-between rounded border p-3 text-sm"
                 >
                   <span>
-                    <strong>{log.food_name}</strong> — {String(log.calories)}{' '}
+                    <strong>{log.meal_name}</strong> — {String(log.calories)}{' '}
                     kcal (v
                     {String(log.version)})
                   </span>

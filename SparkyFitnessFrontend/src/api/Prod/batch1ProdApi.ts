@@ -1,3 +1,7 @@
+import {
+  barcodeAlternativesResponseSchema,
+  foodPhotoEstimateResponseSchema,
+} from '@workspace/shared';
 export interface ProdHealthResponse {
   status: string;
   degraded?: boolean;
@@ -6,7 +10,7 @@ export interface ProdHealthResponse {
 
 export interface NutritionLogRecord {
   id: string;
-  food_name: string;
+  meal_name: string;
   barcode?: string | null;
   calories: number;
   protein_g: number;
@@ -164,6 +168,56 @@ function extractItem<T>(payload: unknown): T {
 }
 
 // R14-F01: AI Macro & Barcode Nutrition Logger
+export async function estimateMealPhoto(file: File) {
+  if (
+    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+    file.size === 0 ||
+    file.size > 6 * 1024 * 1024
+  )
+    throw new Error('Invalid meal photo');
+  const image = await new Promise<string>((resolve, reject) => {
+    const input = new FileReader();
+    input.onload = () => {
+      const data = String(input.result).split(',')[1];
+      if (data) resolve(data);
+      else reject(new Error('Empty image'));
+    };
+    input.onerror = input.onabort = () =>
+      reject(new Error('Image read failed'));
+    input.readAsDataURL(file);
+  });
+  const result = foodPhotoEstimateResponseSchema.parse(
+    await requestJson<unknown>('/api/foods/estimate-food-photo', {
+      method: 'POST',
+      body: JSON.stringify({ image, mime_type: file.type }),
+    })
+  );
+  const { totals } = result;
+  if (
+    !result.items.length ||
+    !result.meal_summary.trim() ||
+    [totals.calories_kcal, totals.protein_g, totals.carbs_g, totals.fat_g].some(
+      (x) => x < 0
+    )
+  )
+    throw new Error('No reviewable estimate');
+  return result;
+}
+export async function lookupMealBarcode(code: string) {
+  const payload = await requestJson<unknown>(
+    '/api/v2/foods/barcode/' + encodeURIComponent(code) + '/alternatives'
+  );
+  const parsed = barcodeAlternativesResponseSchema.parse(payload);
+  const candidate = parsed.results.find(
+    (item) =>
+      item.status === 'found' &&
+      item.food &&
+      (!item.food.barcode ||
+        item.food.barcode.replace(/^0(?=\d{12}$)/, '') ===
+          code.replace(/^0(?=\d{12}$)/, ''))
+  );
+  return candidate?.food ?? null;
+}
 const F01_BASE = '/api/v2/nutrition-logger';
 
 export async function getNutritionHealth(): Promise<ProdHealthResponse> {
@@ -181,8 +235,9 @@ export async function listNutritionLogs(): Promise<NutritionLogRecord[]> {
 
 export async function createNutritionLog(
   input: {
-    food_name: string;
+    meal_name: string;
     barcode?: string;
+    diary?: { day: string; meal: string };
     calories: number;
     protein_g: number;
     carbs_g: number;
@@ -200,7 +255,7 @@ export async function createNutritionLog(
 
 export async function updateNutritionLog(
   id: string,
-  input: { food_name?: string; calories?: number; expected_version: number }
+  input: { meal_name?: string; calories?: number; expected_version: number }
 ): Promise<NutritionLogRecord> {
   const data = await requestJson<unknown>(
     `${F01_BASE}/logs/${encodeURIComponent(id)}`,
