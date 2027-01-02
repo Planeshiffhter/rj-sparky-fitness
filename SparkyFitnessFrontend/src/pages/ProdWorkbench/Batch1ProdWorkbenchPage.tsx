@@ -34,12 +34,15 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
     coachPortals,
     lookupMealBarcode,
     estimateMealPhoto,
+    findExercises,
+    reviewLoad,
     selectTab,
     refresh,
     addNutrition,
     bumpNutritionCalories,
     removeNutrition,
     addPlan,
+    applyLoad,
     togglePlanStatus,
     removePlan,
 
@@ -115,7 +118,76 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
     }
   };
   const [planName, setPlanName] = useState<string>('');
-  const [planGoal, setPlanGoal] = useState<string>('hypertrophy');
+  const [query, setQuery] = useState('');
+  const [choices, setChoices] = useState<{ id: string; name: string }[]>([]);
+  const [choice, setChoice] = useState('');
+  const [sets, setSets] = useState('3');
+  const [reps, setReps] = useState('8');
+  const [weight, setWeight] = useState('');
+  const [pct, setPct] = useState('2.5');
+  const [feedback, setFeedback] = useState('');
+  const lookupId = React.useRef(0);
+  async function search() {
+    const id = ++lookupId.current;
+    ++reviewId.current;
+    setPendingLoad(null);
+    setFeedback('');
+    setChoices([]);
+    setChoice('');
+    try {
+      const result = await findExercises(query.trim());
+      if (id !== lookupId.current) return;
+      setChoices(result.items);
+      setChoice(result.items[0]?.id ?? '');
+      if (!result.items.length)
+        setFeedback(t('workbench.feature2.empty', 'No matching exercises.'));
+    } catch {
+      if (id === lookupId.current)
+        setFeedback(
+          t(
+            'workbench.feature2.unavailable',
+            'Exercise data unavailable. Try again.'
+          )
+        );
+    }
+  }
+  const [pendingLoad, setPendingLoad] = useState<{
+    id: string;
+    version: number;
+    review: string;
+  } | null>(null);
+  const reviewId = React.useRef(0);
+  const review = async (id: string, version: number) => {
+    const ticket = ++reviewId.current;
+    setPendingLoad(null);
+    setFeedback('');
+    try {
+      const result = await reviewLoad(id);
+      if (ticket !== reviewId.current) return;
+      if (result.items.some((item) => item.version !== version))
+        throw new Error('Stale plan');
+      if (
+        result.items.some((item) => item.next_weight_kg > item.base_weight_kg)
+      )
+        setPendingLoad({ id, version, review: result.review });
+      setFeedback(
+        result.items
+          .map(
+            (item) =>
+              item.exercise_name + ' ' + String(item.next_weight_kg) + ' kg'
+          )
+          .join(', ')
+      );
+    } catch {
+      if (ticket !== reviewId.current) return;
+      setFeedback(
+        t(
+          'workbench.feature2.unavailable',
+          'Exercise data unavailable. Try again.'
+        )
+      );
+    }
+  };
   const [wearableProvider, setWearableProvider] = useState('');
   const visibleJobs = wearableJobs.filter(
     (job) => !wearableProvider || job.provider === wearableProvider
@@ -431,11 +503,23 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
             onSubmit={(e) => {
               e.preventDefault();
               if (!planName.trim()) return;
-              void addPlan(planName.trim(), planGoal.trim() || 'strength').then(
-                (ok) => {
-                  if (ok) setPlanName('');
-                }
-              );
+              const exercise = choices.find((item) => item.id === choice);
+              if (!exercise) return;
+              void addPlan({
+                plan_name: planName.trim(),
+                progression_pct: Number(pct),
+                exercises: [
+                  {
+                    exercise_key: exercise.id,
+                    exercise_name: exercise.name,
+                    target_sets: Number(sets),
+                    target_reps: Number(reps),
+                    base_weight_kg: Number(weight),
+                  },
+                ],
+              }).then((ok) => {
+                if (ok) setPlanName('');
+              });
             }}
             className="flex flex-wrap gap-2"
           >
@@ -447,12 +531,78 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
               className="rounded border px-3 py-1.5 text-sm"
             />
             <input
-              aria-label="Training goal"
-              placeholder="Goal"
-              value={planGoal}
-              onChange={(e) => setPlanGoal(e.target.value)}
-              className="rounded border px-3 py-1.5 text-sm"
+              aria-label={t('workbench.feature2.exercise', 'Exercise')}
+              minLength={2}
+              required
+              value={query}
+              onChange={(e) => {
+                lookupId.current++;
+                setQuery(e.target.value);
+                setChoice('');
+                setChoices([]);
+              }}
             />
+            <button type="button" onClick={() => void search()}>
+              {t('workbench.feature2.find', 'Search exercises')}
+            </button>
+            <select
+              required
+              value={choice}
+              aria-label={t('workbench.feature2.exercise', 'Exercise')}
+              onChange={(e) => setChoice(e.target.value)}
+            >
+              {choices.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            <label>
+              {t('workbench.feature2.sets', 'Sets')}
+              <input
+                type="number"
+                required
+                min="1"
+                max="20"
+                value={sets}
+                onChange={(e) => setSets(e.target.value)}
+              />
+            </label>
+            <label>
+              {t('workbench.feature2.reps', 'Reps')}
+              <input
+                type="number"
+                required
+                min="1"
+                max="100"
+                value={reps}
+                onChange={(e) => setReps(e.target.value)}
+              />
+            </label>
+            <label>
+              {t('workbench.feature2.weight', 'Load (kg)')}
+              <input
+                type="number"
+                required
+                step="0.01"
+                min="0"
+                max="1000"
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+              />
+            </label>
+            <label>
+              {t('workbench.feature2.percent', 'Progression (%)')}
+              <input
+                type="number"
+                required
+                step="0.01"
+                min="0.5"
+                max="50"
+                value={pct}
+                onChange={(e) => setPct(e.target.value)}
+              />
+            </label>
             <button
               type="submit"
               className="rounded border px-4 py-1.5 text-sm font-medium"
@@ -461,6 +611,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
             </button>
           </form>
 
+          {feedback && <p role="status">{feedback}</p>}
           {workoutPlans.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No workout plans created yet.
@@ -473,10 +624,50 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
                   className="flex items-center justify-between rounded border p-3 text-sm"
                 >
                   <span>
-                    <strong>{plan.name}</strong> ({plan.status}, v
+                    <strong>{plan.plan_name}</strong> ({plan.status}, v
                     {String(plan.version)})
                   </span>
                   <div className="flex gap-2">
+                    {pendingLoad?.id === plan.id &&
+                      pendingLoad.version === plan.version && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ticket = ++reviewId.current;
+                            setPendingLoad(null);
+                            const applied = await applyLoad(
+                              plan.id,
+                              plan.version,
+                              pendingLoad.review
+                            );
+                            if (ticket === reviewId.current)
+                              setFeedback(
+                                applied
+                                  ? t(
+                                      'workbench.feature2.saved',
+                                      'Training loads updated.'
+                                    )
+                                  : t(
+                                      'workbench.feature2.retry',
+                                      'Review the current plan again.'
+                                    )
+                              );
+                          }}
+                        >
+                          {t(
+                            'workbench.feature2.apply',
+                            'Apply reviewed loads'
+                          )}
+                        </button>
+                      )}
+                    {plan.status === 'active' && (
+                      <button
+                        type="button"
+                        onClick={() => void review(plan.id, plan.version)}
+                      >
+                        {t('workbench.feature2.next', 'Review next load')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void togglePlanStatus(plan)}

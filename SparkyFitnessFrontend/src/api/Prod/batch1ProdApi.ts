@@ -22,8 +22,8 @@ export interface NutritionLogRecord {
 
 export interface WorkoutPlanRecord {
   id: string;
-  name: string;
-  goal?: string | null;
+  plan_name: string;
+  progression_pct: number;
   status: string;
   version: number;
   created_at?: string;
@@ -278,6 +278,31 @@ export async function deleteNutritionLog(id: string): Promise<void> {
 // R14-F02: Progressive Overload Workout Planner
 const F02_BASE = '/api/v2/workout-planner';
 
+export const findExercises = (q: string) =>
+  requestJson<{ items: { id: string; name: string }[] }>(
+    F02_BASE + '/library?q=' + encodeURIComponent(q)
+  );
+export const reviewLoad = (id: string) =>
+  requestJson<{
+    review: string;
+    items: {
+      exercise_name: string;
+      next_weight_kg: number;
+      base_weight_kg: number;
+      version: number;
+    }[];
+  }>(F02_BASE + '/plans/' + encodeURIComponent(id) + '/progression');
+export async function applyReviewedLoad(
+  id: string,
+  expected_version: number,
+  review: string
+) {
+  const { plan } = await requestJson<{ plan: WorkoutPlanRecord }>(
+    F02_BASE + '/plans/' + encodeURIComponent(id) + '/progression',
+    { method: 'POST', body: JSON.stringify({ expected_version, review }) }
+  );
+  return plan;
+}
 export async function getWorkoutPlannerHealth(): Promise<ProdHealthResponse> {
   return requestJson<ProdHealthResponse>(`${F02_BASE}/healthz`, {
     method: 'GET',
@@ -292,7 +317,17 @@ export async function listWorkoutPlans(): Promise<WorkoutPlanRecord[]> {
 }
 
 export async function createWorkoutPlan(
-  input: { name: string; goal: string },
+  input: {
+    plan_name: string;
+    progression_pct: number;
+    exercises: {
+      exercise_key: string;
+      exercise_name: string;
+      target_sets: number;
+      target_reps: number;
+      base_weight_kg: number;
+    }[];
+  },
   idempotencyKey: string
 ): Promise<WorkoutPlanRecord> {
   const data = await requestJson<unknown>(
@@ -305,7 +340,7 @@ export async function createWorkoutPlan(
 
 export async function updateWorkoutPlan(
   id: string,
-  input: { name?: string; status?: string; expected_version: number }
+  input: { plan_name?: string; status?: string; expected_version: number }
 ): Promise<WorkoutPlanRecord> {
   const data = await requestJson<unknown>(
     `${F02_BASE}/plans/${encodeURIComponent(id)}`,

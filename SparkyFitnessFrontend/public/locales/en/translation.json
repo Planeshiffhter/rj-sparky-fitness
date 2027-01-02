@@ -26,6 +26,20 @@
       "snacks": "Snacks"
     },
     "group1": "Food, training and recovery",
+    "feature2": {
+      "apply": "Apply reviewed loads",
+      "saved": "Training loads updated.",
+      "retry": "Review the current plan again.",
+      "exercise": "Exercise",
+      "find": "Search exercises",
+      "sets": "Sets",
+      "reps": "Reps",
+      "weight": "Load (kg)",
+      "percent": "Progression (%)",
+      "next": "Review next load",
+      "empty": "No matching exercises.",
+      "unavailable": "Exercise data unavailable. Try again."
+    },
     "group2": "Habits, offline workouts and privacy",
     "feature3": {
       "confirm": "Disconnect this device and remove its sync history?",
