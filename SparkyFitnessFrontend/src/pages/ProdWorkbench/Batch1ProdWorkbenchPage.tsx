@@ -1,5 +1,6 @@
 import { useInstalledTabs } from '@/hooks/Prod/useInstalledTabs';
 import { useTranslation } from 'react-i18next';
+import { ReadinessPanel } from './ReadinessPanel';
 import React, { useState } from 'react';
 import {
   type FeatureTabId,
@@ -48,8 +49,7 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
 
     disconnectDevice,
     removeWearableJob,
-    addBiometric,
-    bumpBiometricHrv,
+    saveBiometric,
     removeBiometric,
     addPortal,
     changePortalStatus,
@@ -194,8 +194,6 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
   const visibleJobs = wearableJobs.filter(
     (job) => !wearableProvider || job.provider === wearableProvider
   );
-  const [recordedDate, setRecordedDate] = useState<string>('2026-12-19');
-  const [hrvMs, setHrvMs] = useState<string>('68');
   const [report, setReport] = useState<{
     id: string;
     version: number;
@@ -804,75 +802,12 @@ export const Batch1ProdWorkbenchPage: React.FC = () => {
       )}
 
       {activeTab === 'f04' && (
-        <section aria-label="Biometric Readiness Panel" className="space-y-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void addBiometric(recordedDate, Number(hrvMs) || 60);
-            }}
-            className="flex flex-wrap gap-2"
-          >
-            <input
-              aria-label="Recorded date"
-              type="date"
-              value={recordedDate}
-              onChange={(e) => setRecordedDate(e.target.value)}
-              className="rounded border px-3 py-1.5 text-sm"
-            />
-            <input
-              aria-label="HRV milliseconds"
-              type="number"
-              value={hrvMs}
-              onChange={(e) => setHrvMs(e.target.value)}
-              className="w-28 rounded border px-3 py-1.5 text-sm"
-            />
-            <button
-              type="submit"
-              className="rounded border px-4 py-1.5 text-sm font-medium"
-            >
-              Log Biometric Readiness
-            </button>
-          </form>
-
-          {biometricRecords.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No biometric readiness entries yet.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {biometricRecords.map((rec) => (
-                <li
-                  key={rec.id}
-                  className="flex items-center justify-between rounded border p-3 text-sm"
-                >
-                  <span>
-                    <strong>{rec.recorded_date}</strong> — HRV{' '}
-                    {String(rec.hrv_ms)} ms, Score {String(rec.readiness_score)}{' '}
-                    (v{String(rec.version)})
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void bumpBiometricHrv(rec)}
-                      className="rounded border px-2 py-1 text-xs"
-                    >
-                      +5 ms HRV
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void removeBiometric(rec.id)}
-                      className="rounded border px-2 py-1 text-xs"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <ReadinessPanel
+          records={biometricRecords}
+          save={saveBiometric}
+          remove={removeBiometric}
+        />
       )}
-
       {activeTab === 'f05' && (
         <section aria-label="Coach Portals Panel" className="space-y-4">
           <form
