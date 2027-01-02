@@ -15,6 +15,18 @@
     "group6": "Messaging, identity and media",
     "group7": "Deployment, language and offline access",
     "group8": "Regions and connected apps",
+    "feature9": {
+      "resource": "Resource type",
+      "effect": "Effect",
+      "relation": "Permission",
+      "check": "Check access",
+      "read": "Read",
+      "write": "Write",
+      "feature": "Feature",
+      "workout": "Workout plan",
+      "allow": "Allow",
+      "deny": "Deny"
+    },
     "group9": "Energy, wearables and meal capture",
     "group10": "Planning, coaching and challenges",
     "group11": "Wellness reports and health exports",

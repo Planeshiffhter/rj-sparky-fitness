@@ -10,6 +10,7 @@ import {
   createAiRoutingTrace,
   createHabitStreak,
   createOfflineWorkout,
+  checkRebacPolicy,
   createRebacPolicy,
   createVaultEntry,
   deleteAiRoutingTrace,
@@ -47,8 +48,8 @@ function formatErr(err: unknown): string {
   return err instanceof Error ? err.message : 'Unexpected error occurred.';
 }
 
-export function useBatch2ProdWorkbench() {
-  const [activeTab, setActiveTab] = useState<Batch2TabId>('f06');
+export function useBatch2ProdWorkbench(initialTab: Batch2TabId = 'f06') {
+  const [activeTab, setActiveTab] = useState<Batch2TabId>(initialTab);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -284,17 +285,23 @@ export function useBatch2ProdWorkbench() {
   }, []);
 
   const addRebacPolicy = useCallback(
-    async (objectId: string, relation: string, subjectId: string) => {
+    async (
+      objectId: string,
+      relation: string,
+      subjectId: string,
+      objectType: string,
+      effect: 'allow' | 'deny'
+    ) => {
       setErrorMessage(null);
       setSuccessMessage(null);
       try {
         const created = await createRebacPolicy(
           {
-            object_type: 'workout_plan',
+            object_type: objectType,
             object_id: objectId,
             relation,
             subject_id: subjectId,
-            effect: 'allow',
+            effect,
           },
           makeKey('f09')
         );
@@ -312,7 +319,7 @@ export function useBatch2ProdWorkbench() {
   const revokeRebacPolicy = useCallback(async (row: RebacPolicyRecord) => {
     try {
       const updated = await updateRebacPolicy(row.id, {
-        status: 'revoked',
+        status: 'inactive',
         expected_version: row.version,
       });
       setRebacPolicies((prev) =>
@@ -405,6 +412,23 @@ export function useBatch2ProdWorkbench() {
     addVaultEntry,
     rotateVaultEntry,
     removeVaultEntry,
+    checkAccess: async (row: RebacPolicyRecord) => {
+      setSuccessMessage(null);
+      setErrorMessage(null);
+      try {
+        const result = await checkRebacPolicy({
+          object_type: row.object_type,
+          object_id: row.object_id,
+          relation: row.relation,
+          subject_id: row.subject_id,
+        });
+        setSuccessMessage(
+          result.allowed === true ? 'Access allowed' : 'Access denied'
+        );
+      } catch (err) {
+        setErrorMessage(formatErr(err));
+      }
+    },
     addRebacPolicy,
     revokeRebacPolicy,
     removeRebacPolicy,

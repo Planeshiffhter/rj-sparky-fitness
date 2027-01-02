@@ -138,9 +138,15 @@ export function buildCloudEvent<T>(
 
 export function writeSseEvents(
   res: Response,
-  events: { event: string; data: unknown }[]
+  events: { id?: string; event: string; data: unknown }[]
 ): void {
-  if (events.some((item) => !/^[a-zA-Z0-9_.:-]+$/.test(item.event)))
+  if (
+    events.some(
+      (item) =>
+        !/^[a-zA-Z0-9_.:-]+$/.test(item.event) ||
+        (item.id !== undefined && !/^[a-zA-Z0-9_.:-]+$/.test(item.id))
+    )
+  )
     throw new Error('Invalid event name');
   res.status(200);
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -148,7 +154,7 @@ export function writeSseEvents(
   res.setHeader('Connection', 'keep-alive');
   for (const [index, item] of events.entries()) {
     if (res.destroyed || res.writableEnded) return;
-    res.write(`id: ${index + 1}\n`);
+    res.write(`id: ${item.id ?? index + 1}\n`);
     res.write(`event: ${item.event}\n`);
     res.write(`data: ${JSON.stringify(item.data)}\n\n`);
   }

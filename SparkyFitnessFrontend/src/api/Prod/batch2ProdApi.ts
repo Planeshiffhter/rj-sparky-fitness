@@ -284,6 +284,16 @@ export const listRebacPolicies = async () =>
   extractItems<RebacPolicyRecord>(
     await requestJson<unknown>(`${F09_BASE}/policies`)
   );
+export const checkRebacPolicy = (
+  input: Pick<
+    RebacPolicyRecord,
+    'object_type' | 'object_id' | 'relation' | 'subject_id'
+  >
+) =>
+  requestJson<{
+    allowed: boolean;
+    decision: 'allow' | 'deny' | 'default_deny';
+  }>(F09_BASE + '/check', { method: 'POST', body: JSON.stringify(input) });
 export const createRebacPolicy = async (
   input: {
     object_type: string;
