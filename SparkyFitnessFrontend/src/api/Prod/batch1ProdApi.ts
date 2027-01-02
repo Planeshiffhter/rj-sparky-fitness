@@ -54,7 +54,10 @@ export interface BiometricReadinessRecord {
 export interface CoachPortalRecord {
   id: string;
   portal_name: string;
-  client_user_id: string;
+  coach_actor_id: string;
+  can_share: boolean;
+  shared_scope: string | null;
+  scopes: string[];
   status: string;
   version: number;
 }
@@ -426,8 +429,37 @@ export async function listCoachPortals(): Promise<CoachPortalRecord[]> {
   return extractItems<CoachPortalRecord>(data);
 }
 
+export async function sharePortalWeek(
+  portal: CoachPortalRecord,
+  scope: string | null
+) {
+  const result = await requestJson<{ portal: CoachPortalRecord }>(
+    F05_BASE + '/portals/' + encodeURIComponent(portal.id) + '/share',
+    {
+      method: 'POST',
+      body: JSON.stringify({ scope, expected_version: portal.version }),
+    }
+  );
+  return result.portal;
+}
+export function readPortalWeek(id: string, scope: string) {
+  return requestJson<{
+    report: { entries: number; as_of: string; scope: string; version: number };
+  }>(
+    F05_BASE +
+      '/portals/' +
+      encodeURIComponent(id) +
+      '/share?scope=' +
+      encodeURIComponent(scope)
+  );
+}
 export async function createCoachPortal(
-  input: { portal_name: string; client_user_id: string },
+  input: {
+    portal_name: string;
+    client_email: string;
+    coach_notes: string;
+    scopes: string[];
+  },
   idempotencyKey: string
 ): Promise<CoachPortalRecord> {
   const data = await requestJson<unknown>(
