@@ -12,12 +12,12 @@ import {
   createBiometricReadiness,
   createCoachPortal,
   createNutritionLog,
-  createWearableJob,
   createWorkoutPlan,
   deleteBiometricReadiness,
   deleteCoachPortal,
   deleteNutritionLog,
   deleteWearableJob,
+  disconnectWearable,
   deleteWorkoutPlan,
   getBiometricReadinessHealth,
   getCoachPortalsHealth,
@@ -32,7 +32,6 @@ import {
   updateBiometricReadiness,
   updateCoachPortal,
   updateNutritionLog,
-  updateWearableJob,
   updateWorkoutPlan,
 } from '@/api/Prod/batch1ProdApi';
 
@@ -253,42 +252,19 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
     }
   }, []);
 
-  const addWearableJob = useCallback(
-    async (provider: string, syncType: string) => {
-      setErrorMessage(null);
-      setSuccessMessage(null);
-      try {
-        const created = await createWearableJob(
-          { provider, sync_type: syncType },
-          makeIdempotencyKey('f03')
-        );
-        setWearableJobs((prev) => [created, ...prev]);
-        setSuccessMessage(`Queued wearable sync job for ${created.provider}.`);
-      } catch (err) {
-        setErrorMessage(formatErrorMessage(err));
-      }
-    },
-    []
-  );
-
-  const completeWearableJob = useCallback(
-    async (job: WearableSyncJobRecord) => {
-      try {
-        const updated = await updateWearableJob(job.id, {
-          status: 'completed',
-          expected_version: job.version,
-        });
-        setWearableJobs((prev) =>
-          prev.map((item) => (item.id === updated.id ? updated : item))
-        );
-        setSuccessMessage(`Marked job ${updated.id} completed.`);
-      } catch (err) {
-        setErrorMessage(formatErrorMessage(err));
-      }
-    },
-    []
-  );
-
+  const disconnectDevice = useCallback(async (job: WearableSyncJobRecord) => {
+    try {
+      await disconnectWearable(job.provider, job.device_id);
+      setWearableJobs((prev) =>
+        prev.filter(
+          (item) =>
+            item.device_id !== job.device_id || item.provider !== job.provider
+        )
+      );
+    } catch (err) {
+      setErrorMessage(formatErrorMessage(err));
+    }
+  }, []);
   const removeWearableJob = useCallback(async (id: string) => {
     try {
       await deleteWearableJob(id);
@@ -418,8 +394,8 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
     addPlan,
     togglePlanStatus,
     removePlan,
-    addWearableJob,
-    completeWearableJob,
+
+    disconnectDevice,
     removeWearableJob,
     addBiometric,
     bumpBiometricHrv,

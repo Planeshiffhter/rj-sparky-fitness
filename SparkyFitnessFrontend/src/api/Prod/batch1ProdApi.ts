@@ -32,7 +32,9 @@ export interface WorkoutPlanRecord {
 export interface WearableSyncJobRecord {
   id: string;
   provider: string;
-  sync_type: string;
+  sync_cursor: string;
+  device_id: string;
+  webhook_verified: boolean;
   status: string;
   records_ingested?: number;
   version: number;
@@ -337,32 +339,12 @@ export async function listWearableJobs(): Promise<WearableSyncJobRecord[]> {
   return extractItems<WearableSyncJobRecord>(data);
 }
 
-export async function createWearableJob(
-  input: { provider: string; sync_type: string },
-  idempotencyKey: string
-): Promise<WearableSyncJobRecord> {
-  const data = await requestJson<unknown>(
-    `${F03_BASE}/jobs`,
-    { method: 'POST', body: JSON.stringify(input) },
-    idempotencyKey
-  );
-  return extractItem<WearableSyncJobRecord>(data);
+export function disconnectWearable(provider: string, device_id: string) {
+  return requestJson<void>(F03_BASE + '/devices/disconnect', {
+    method: 'POST',
+    body: JSON.stringify({ provider, device_id }),
+  });
 }
-
-export async function updateWearableJob(
-  id: string,
-  input: { status: string; expected_version: number }
-): Promise<WearableSyncJobRecord> {
-  const data = await requestJson<unknown>(
-    `${F03_BASE}/jobs/${encodeURIComponent(id)}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    }
-  );
-  return extractItem<WearableSyncJobRecord>(data);
-}
-
 export async function deleteWearableJob(id: string): Promise<void> {
   await requestJson<void>(`${F03_BASE}/jobs/${encodeURIComponent(id)}`, {
     method: 'DELETE',

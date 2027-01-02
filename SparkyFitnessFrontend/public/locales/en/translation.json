@@ -27,6 +27,16 @@
     },
     "group1": "Food, training and recovery",
     "group2": "Habits, offline workouts and privacy",
+    "feature3": {
+      "confirm": "Disconnect this device and remove its sync history?",
+      "disconnect": "Disconnect device",
+      "history": "Sync history from connected devices",
+      "provider": "Wearable provider",
+      "all": "All providers",
+      "reload": "Refresh sync history",
+      "verified": "Verified",
+      "records": "records"
+    },
     "group3": "Telemetry, tools and search",
     "group4": "Access, backups and billing",
     "group5": "Collaboration, reports and rollouts",
