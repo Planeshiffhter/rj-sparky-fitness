@@ -297,6 +297,26 @@ databaseSuite('R14-F01 AI Macro & Barcode Nutrition Logger', () => {
       .get('/api/v2/nutrition-logger/stream')
       .set('x-api-key', API_KEY_A);
     expect(sse.status).toBe(200);
+    await setCapacity('f01', 8);
+    const cursorList = String(sse.text)
+      .split('\n')
+      .filter((line) => line.startsWith('id: '))
+      .map((line) => line.slice(4));
+    expect(cursorList.length).toBeGreaterThan(1);
+    expect(sse.text).toContain('retry: 2000');
+    expect(cursorList[0]).toMatch(/^[a-f0-9]{64}:1$/);
+    const resume = (cursor: string) =>
+      request(app)
+        .get('/api/v2/nutrition-logger/stream')
+        .set('x-api-key', API_KEY_A)
+        .set('Last-Event-ID', cursor);
+    const rest = await resume(cursorList[0]).expect(200);
+    expect(rest.text).not.toContain('id: ' + cursorList[0] + '\n');
+    expect(rest.text).toContain('id: ' + cursorList[1] + '\n');
+    await resume(cursorList[cursorList.length - 1]).expect(204);
+    await resume('bad').expect(400);
+    const replacement = await resume('0'.repeat(64) + ':1').expect(200);
+    expect(replacement.text).toContain('id: ' + cursorList[0] + '\n');
     expect(sse.headers['content-type']).toContain('text/event-stream');
     expect(sse.text).toContain('event: progress');
   });

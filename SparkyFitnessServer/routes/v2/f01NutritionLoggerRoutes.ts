@@ -1,3 +1,4 @@
+import { streamSnapshot } from '../../core/prod/streamSnapshot.js';
 import { createOnce } from '../../core/prod/createOnce.js';
 import { barcodeValueSchema } from '@workspace/shared';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +13,6 @@ import {
   buildCloudEvent,
   computeSha256Hex,
   TenantResilienceController,
-  writeSseEvents,
 } from '../../core/prod/batch1Runtime.js';
 import { F01NutritionRepository } from '../../core/ai/f01NutritionRepository.js';
 
@@ -293,20 +293,48 @@ export function createF01NutritionLoggerRouter(
     });
   });
 
-  router.get('/stream', readGuard, (req: AuthenticatedProdRequest, res) => {
-    const tenantId = req.prodPrincipal?.tenantId ?? '';
-    writeSseEvents(res, [
-      {
-        event: 'progress',
-        data: {
-          feature: 'R14-F01',
-          tenant_id: tenantId,
-          stage: 'ready',
-          degraded: resilience.isTenantDegraded(tenantId),
-        },
-      },
-    ]);
-  });
+  router.get(
+    '/stream',
+    readGuard,
+    async (req: AuthenticatedProdRequest, res) => {
+      const tenantId = req.prodPrincipal?.tenantId;
+      if (!tenantId) {
+        res.sendStatus(401);
+        return;
+      }
+      try {
+        const entries = await repo.listProgress(tenantId);
+        const degraded = resilience.isTenantDegraded(tenantId);
+        streamSnapshot(
+          req,
+          res,
+          'f01',
+          [entries, degraded],
+          [
+            {
+              event: 'progress',
+              data: {
+                feature: 'R14-F01',
+                tenant_id: tenantId,
+                stage: 'ready',
+                degraded,
+                count: entries.length,
+              },
+            },
+            { event: 'nutrition.snapshot', data: { entries } },
+          ]
+        );
+      } catch {
+        resilience.recordFailure(tenantId);
+        res.status(503).json({
+          error: {
+            code: 'NUTRITION_UNAVAILABLE',
+            message: 'Cannot load nutrition progress.',
+          },
+        });
+      }
+    }
+  );
 
   router.post('/', writeGuard, handleCreate);
   router.post('/logs', writeGuard, handleCreate);

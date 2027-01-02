@@ -151,6 +151,19 @@ export class F01NutritionRepository {
     }
   }
 
+  public async listProgress(tenantId: string) {
+    const client = await this.clientFactory(tenantId);
+    try {
+      const result = await client.query(
+        'SELECT id,version,status,audit_checksum FROM public.r14_f01_nutrition_logs WHERE tenant_id=$1 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 100',
+        [tenantId]
+      );
+      return result.rows;
+    } finally {
+      client.release?.();
+    }
+  }
+
   public async listLogs(tenantId: string): Promise<F01NutritionLogRow[]> {
     const client = await this.clientFactory(tenantId);
     try {
