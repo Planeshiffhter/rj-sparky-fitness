@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Batch1ApiError,
+  applyReviewedLoad,
   type BiometricReadinessRecord,
   lookupMealBarcode,
   estimateMealPhoto,
+  findExercises,
+  reviewLoad,
   type CoachPortalRecord,
   type NutritionLogRecord,
   type ProdHealthResponse,
@@ -210,23 +213,42 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
     }
   }, []);
 
-  const addPlan = useCallback(async (name: string, goal: string) => {
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    try {
-      const created = await createWorkoutPlan(
-        { name, goal },
-        makeIdempotencyKey('f02')
-      );
-      setWorkoutPlans((prev) => [created, ...prev]);
-      setSuccessMessage(`Created workout plan "${created.name}".`);
-      return true;
-    } catch (err) {
-      setErrorMessage(formatErrorMessage(err));
-      return false;
-    }
-  }, []);
+  const addPlan = useCallback(
+    async (input: Parameters<typeof createWorkoutPlan>[0]) => {
+      setErrorMessage(null);
+      setSuccessMessage(null);
+      try {
+        const created = await createWorkoutPlan(
+          input,
+          makeIdempotencyKey('f02')
+        );
+        setWorkoutPlans((prev) => [created, ...prev]);
+        setSuccessMessage(`Created workout plan "${created.plan_name}".`);
+        return true;
+      } catch (err) {
+        setErrorMessage(formatErrorMessage(err));
+        return false;
+      }
+    },
+    []
+  );
 
+  const applyLoad = useCallback(
+    async (id: string, version: number, review: string) => {
+      setErrorMessage(null);
+      try {
+        const updated = await applyReviewedLoad(id, version, review);
+        setWorkoutPlans((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+        return true;
+      } catch (error) {
+        setErrorMessage(formatErrorMessage(error));
+        return false;
+      }
+    },
+    []
+  );
   const togglePlanStatus = useCallback(async (plan: WorkoutPlanRecord) => {
     try {
       const updated = await updateWorkoutPlan(plan.id, {
@@ -236,7 +258,7 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
       setWorkoutPlans((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item))
       );
-      setSuccessMessage(`Updated plan "${updated.name}".`);
+      setSuccessMessage(`Updated plan "${updated.plan_name}".`);
     } catch (err) {
       setErrorMessage(formatErrorMessage(err));
     }
@@ -386,12 +408,15 @@ export function useBatch1ProdWorkbench(initialTab: FeatureTabId = 'f01') {
     coachPortals,
     lookupMealBarcode,
     estimateMealPhoto,
+    findExercises,
+    reviewLoad,
     selectTab,
     refresh,
     addNutrition,
     bumpNutritionCalories,
     removeNutrition,
     addPlan,
+    applyLoad,
     togglePlanStatus,
     removePlan,
 
