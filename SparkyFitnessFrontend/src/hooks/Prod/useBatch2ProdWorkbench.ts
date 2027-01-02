@@ -342,20 +342,27 @@ export function useBatch2ProdWorkbench(initialTab: Batch2TabId = 'f06') {
   }, []);
 
   const addAiTrace = useCallback(
-    async (taskType: string, promptText: string) => {
+    async (taskType: string, promptText: string, budget: number) => {
       setErrorMessage(null);
       setSuccessMessage(null);
       try {
         const created = await createAiRoutingTrace(
           {
             task_type: taskType,
-            prompt_text: promptText,
-            latency_budget_ms: 400,
+            prompt: promptText,
+            max_cost_microusd: budget,
+            latency_budget_ms: 2500,
           },
           makeKey('f10')
         );
         setAiTraces((prev) => [created, ...prev]);
-        setSuccessMessage(`Routed AI request via ${created.selected_model}.`);
+        setSuccessMessage(
+          created.status === 'completed'
+            ? 'Response received.'
+            : created.status === 'blocked'
+              ? 'The policy or cost limit blocked this request.'
+              : 'No confirmed response from the provider.'
+        );
         return true;
       } catch (err) {
         setErrorMessage(formatErr(err));
@@ -365,16 +372,16 @@ export function useBatch2ProdWorkbench(initialTab: Batch2TabId = 'f06') {
     []
   );
 
-  const markAiTraceFallback = useCallback(async (row: AiRoutingTraceRecord) => {
+  const reviewAiTrace = useCallback(async (row: AiRoutingTraceRecord) => {
     try {
       const updated = await updateAiRoutingTrace(row.id, {
-        status: 'fallback',
+        reviewed: true,
         expected_version: row.version,
       });
       setAiTraces((prev) =>
         prev.map((x) => (x.id === updated.id ? updated : x))
       );
-      setSuccessMessage('Updated AI routing trace status.');
+      setSuccessMessage('Review saved.');
     } catch (err) {
       setErrorMessage(formatErr(err));
     }
@@ -433,7 +440,7 @@ export function useBatch2ProdWorkbench(initialTab: Batch2TabId = 'f06') {
     revokeRebacPolicy,
     removeRebacPolicy,
     addAiTrace,
-    markAiTraceFallback,
+    reviewAiTrace,
     removeAiTrace,
   };
 }

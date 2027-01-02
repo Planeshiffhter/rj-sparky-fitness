@@ -72,6 +72,15 @@
     "group6": "Messaging, identity and media",
     "group7": "Deployment, language and offline access",
     "group8": "Regions and connected apps",
+    "feature10": {
+      "budget": "Maximum cost in microdollars",
+      "notice": "Only send information you can share with the configured AI provider. Omit personal details.",
+      "routing": "Routing request…",
+      "route": "Route AI Request",
+      "cost": "Cost in microdollars",
+      "review": "Mark reviewed",
+      "reviewed": "Reviewed"
+    },
     "feature9": {
       "resource": "Resource type",
       "effect": "Effect",
