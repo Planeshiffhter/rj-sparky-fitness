@@ -8,6 +8,11 @@ export interface HabitStreakRecord {
   id: string;
   habit_name: string;
   current_streak: number;
+  timezone: string;
+  today: string;
+  days: string[];
+  longest_streak: number;
+  coaching_prompt: string;
   rrf_score: number;
   status: string;
   version: number;
@@ -167,7 +172,7 @@ export const listHabitStreaks = async () =>
     await requestJson<unknown>(`${F06_BASE}/streaks`)
   );
 export const createHabitStreak = async (
-  input: { habit_name: string; current_streak: number },
+  input: { habit_name: string; timezone: string },
   key: string
 ) =>
   extractItem<HabitStreakRecord>(
@@ -179,7 +184,12 @@ export const createHabitStreak = async (
   );
 export const updateHabitStreak = async (
   id: string,
-  input: { current_streak?: number; status?: string; expected_version: number }
+  input: {
+    check_in?: string;
+    undo?: boolean;
+    status?: string;
+    expected_version: number;
+  }
 ) =>
   extractItem<HabitStreakRecord>(
     await requestJson<unknown>(

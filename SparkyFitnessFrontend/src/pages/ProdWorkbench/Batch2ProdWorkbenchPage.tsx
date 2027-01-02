@@ -18,6 +18,9 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
   const tabs = useInstalledTabs(TABS);
   const { t } = useTranslation();
   const wb = useBatch2ProdWorkbench(tabs[0]?.id);
+  const [zone, setZone] = useState(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  );
   const [habitName, setHabitName] = useState('');
   const [deviceId, setDeviceId] = useState('ios-device-01');
   const [workoutTitle, setWorkoutTitle] = useState('');
@@ -120,12 +123,19 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
             onSubmit={(e) => {
               e.preventDefault();
               if (!habitName.trim()) return;
-              void wb.addStreak(habitName.trim(), 1).then((ok) => {
+              void wb.addStreak(habitName.trim(), zone.trim()).then((ok) => {
                 if (ok) setHabitName('');
               });
             }}
             className="flex flex-wrap gap-2"
           >
+            <input
+              aria-label={t('habit.zone', 'Time zone')}
+              required
+              value={zone}
+              onChange={(e) => setZone(e.target.value)}
+              className="rounded border px-3 py-1.5 text-sm"
+            />
             <input
               aria-label="Habit name"
               placeholder="Habit name"
@@ -152,9 +162,11 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
                   className="flex items-center justify-between rounded border p-3 text-sm"
                 >
                   <span>
-                    <strong>{row.habit_name}</strong> —{' '}
-                    {String(row.current_streak)}d (v
-                    {String(row.version)})
+                    <strong>{row.habit_name}</strong> — {row.timezone} ·{' '}
+                    {String(row.current_streak)}d / {t('habit.best', 'Best')}{' '}
+                    {row.longest_streak}d (v
+                    {String(row.version)}){' '}
+                    <small className="block">{row.coaching_prompt}</small>
                   </span>
                   <div className="flex gap-2">
                     <button
@@ -162,7 +174,9 @@ export const Batch2ProdWorkbenchPage: React.FC = () => {
                       onClick={() => void wb.incrementStreak(row)}
                       className="rounded border px-2 py-1 text-xs"
                     >
-                      +1 Day
+                      {row.days.includes(row.today)
+                        ? t('habit.undo', 'Undo today')
+                        : t('habit.check', 'Check in today')}
                     </button>
                     <button
                       type="button"

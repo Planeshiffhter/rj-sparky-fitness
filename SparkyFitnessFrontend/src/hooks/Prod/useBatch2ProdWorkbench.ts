@@ -142,30 +142,28 @@ export function useBatch2ProdWorkbench(initialTab: Batch2TabId = 'f06') {
 
   const refresh = useCallback(() => setRefreshTick((n) => n + 1), []);
 
-  const addStreak = useCallback(
-    async (habitName: string, currentStreak: number) => {
-      setErrorMessage(null);
-      setSuccessMessage(null);
-      try {
-        const created = await createHabitStreak(
-          { habit_name: habitName, current_streak: currentStreak },
-          makeKey('f06')
-        );
-        setStreaks((prev) => [created, ...prev]);
-        setSuccessMessage(`Added habit streak "${created.habit_name}".`);
-        return true;
-      } catch (err) {
-        setErrorMessage(formatErr(err));
-        return false;
-      }
-    },
-    []
-  );
+  const addStreak = useCallback(async (habitName: string, timezone: string) => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const created = await createHabitStreak(
+        { habit_name: habitName, timezone },
+        makeKey('f06')
+      );
+      setStreaks((prev) => [created, ...prev]);
+      setSuccessMessage(`Added habit streak "${created.habit_name}".`);
+      return true;
+    } catch (err) {
+      setErrorMessage(formatErr(err));
+      return false;
+    }
+  }, []);
 
   const incrementStreak = useCallback(async (row: HabitStreakRecord) => {
     try {
       const updated = await updateHabitStreak(row.id, {
-        current_streak: row.current_streak + 1,
+        check_in: row.today,
+        undo: row.days.includes(row.today),
         expected_version: row.version,
       });
       setStreaks((prev) =>

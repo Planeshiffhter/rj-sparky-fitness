@@ -68,7 +68,7 @@ describe('Batch 2 Production API & Interactive Workbench (R14-F06..R14-F10)', ()
     expect(await listHabitStreaks()).toEqual([]);
 
     const created = await createHabitStreak(
-      { habit_name: 'Morning Stretch', current_streak: 5 },
+      { habit_name: 'Morning Stretch', timezone: 'UTC' },
       'idem-b2-1'
     );
     expect(created.id).toBe('s-1');
@@ -83,7 +83,7 @@ describe('Batch 2 Production API & Interactive Workbench (R14-F06..R14-F10)', ()
     );
 
     const updated = await updateHabitStreak('s-1', {
-      current_streak: 6,
+      check_in: '2026-11-02',
       expected_version: 1,
     });
     expect(updated.version).toBe(2);
@@ -107,7 +107,7 @@ describe('Batch 2 Production API & Interactive Workbench (R14-F06..R14-F10)', ()
       ) as unknown as typeof fetch;
 
     await expect(
-      updateHabitStreak('s-1', { current_streak: 7, expected_version: 1 })
+      updateHabitStreak('s-1', { check_in: '2026-11-03', expected_version: 1 })
     ).rejects.toThrow(Batch2ApiError);
   });
 
@@ -121,6 +121,11 @@ describe('Batch 2 Production API & Interactive Workbench (R14-F06..R14-F10)', ()
           {
             item: {
               id: 's-10',
+              today: '2026-11-01',
+              days: ['2026-11-01'],
+              timezone: 'UTC',
+              longest_streak: 1,
+              coaching_prompt: 'Keep going',
               habit_name: '10k Steps',
               current_streak: 1,
               rrf_score: 8.2,
@@ -130,6 +135,22 @@ describe('Batch 2 Production API & Interactive Workbench (R14-F06..R14-F10)', ()
           },
           201
         )
+      )
+      .mockResolvedValueOnce(
+        mockResp({
+          item: {
+            id: 's-10',
+            today: '2026-11-01',
+            days: [],
+            timezone: 'UTC',
+            longest_streak: 0,
+            coaching_prompt: 'Restart',
+            habit_name: '10k Steps',
+            current_streak: 0,
+            status: 'active',
+            version: 2,
+          },
+        })
       )
       .mockResolvedValueOnce(mockResp(null, 204))
       .mockResolvedValueOnce(mockResp({ status: 'degraded', degraded: true }))
@@ -160,6 +181,16 @@ describe('Batch 2 Production API & Interactive Workbench (R14-F06..R14-F10)', ()
       expect(screen.getByText('10k Steps')).toBeTruthy();
     });
 
+    expect(screen.getByText('Keep going')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo today' }));
+    expect(
+      await screen.findByRole('button', { name: 'Check in today' })
+    ).toBeTruthy();
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({
+      expected_version: 1,
+      check_in: '2026-11-01',
+      undo: true,
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => {
       expect(screen.queryByText('10k Steps')).toBeNull();
