@@ -1,4 +1,10 @@
 {
+  "habit": {
+    "zone": "Time zone",
+    "best": "Best",
+    "undo": "Undo today",
+    "check": "Check in today"
+  },
   "workbench": {
     "title": "Fitness workbenches",
     "loading": "Checking available features…",
