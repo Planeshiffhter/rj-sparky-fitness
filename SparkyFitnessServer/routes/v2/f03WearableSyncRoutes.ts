@@ -1,3 +1,4 @@
+import { streamSnapshot } from '../../core/prod/streamSnapshot.js';
 import { verifyWearableBody } from '../../core/apple/wearableBody.js';
 
 import { createOnce } from '../../core/prod/createOnce.js';
@@ -12,7 +13,6 @@ import {
   buildCloudEvent,
   computeSha256Hex,
   TenantResilienceController,
-  writeSseEvents,
 } from '../../core/prod/batch1Runtime.js';
 import {
   F03WearableSyncRepository,
@@ -600,7 +600,17 @@ export function createF03WearableSyncRouter(
             ),
           })),
         ];
-        writeSseEvents(res, events);
+        streamSnapshot(
+          req,
+          res,
+          'f03',
+          [
+            jobs.map((job) => [job.id, job.version, job.status]),
+            resilience.isTenantDegraded(principal.tenantId),
+            resilience.isCircuitOpen(principal.tenantId),
+          ],
+          events
+        );
       } catch {
         resilience.recordFailure(principal.tenantId);
         sendError(
